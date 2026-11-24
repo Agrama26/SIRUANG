@@ -76,11 +76,8 @@ export function DailyReportsView() {
     <>
       <PageHeader
         title="Laporan Harian"
-        description={
-          isNurse
-            ? "Isi laporan perkembangan pasien untuk setiap shift. Setiap shift memiliki catatan tersendiri."
-            : "Pantau dan isi laporan perkembangan pasien dari shift pagi hingga malam."
-        }
+        // sesudah
+        description="Isi dan pantau laporan perkembangan pasien. Setiap shift memiliki catatan tersendiri."
       />
 
       <div className="card mb-4 flex items-center justify-between gap-2 p-2">

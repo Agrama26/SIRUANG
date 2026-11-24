@@ -16,18 +16,18 @@ export function isReportDateEditable(date: string): boolean {
 }
 
 /** Perawat dan admin dapat mengisi laporan; laporan yang sudah ada hanya dapat diubah oleh penulisnya (perawat) atau admin. */
+/**
+ * Perawat dan kepala ruangan sama-sama dapat mengisi laporan shift.
+ * Laporan yang sudah ada hanya dapat diubah penulisnya (admin tidak menimpa laporan perawat).
+ */
 export function canWriteReport(
   user: User | null | undefined,
   patient: Patient,
   date: string,
   report?: DailyReport
 ): boolean {
-  if (!user) return false;
+  if (!user || !user.aktif) return false;
   if (patient.status === "sudah_keluar") return false;
   if (!isReportDateEditable(date)) return false;
-  // Admin dapat mengisi dan mengedit laporan siapapun
-  if (user.role === "admin") return true;
-  // Perawat hanya dapat mengisi laporan baru atau mengubah laporan miliknya sendiri
-  if (user.role !== "perawat") return false;
   return !report || report.perawatId === user.id;
 }

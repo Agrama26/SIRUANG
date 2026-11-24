@@ -134,7 +134,7 @@ export function DashboardView() {
             <p className="mt-1 text-sm text-ink-muted">Semua pasien sudah dilaporkan pada shift ini. Terima kasih.</p>
           )}
           <Link href="/laporan-harian" className={buttonClasses("primary", "md", "mt-auto w-full")}>
-            {user.role === "perawat" ? "Isi laporan" : "Lihat laporan"}
+            Isi laporan
           </Link>
         </section>
       </div>
