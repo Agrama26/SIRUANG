@@ -169,7 +169,7 @@ export function PatientList() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter status">
+        <div className="flex flex-wrap items-center gap-2 lg:flex-1" role="group" aria-label="Filter status">
           {FILTERS.map((f) => (
             <button
               key={f.value}
@@ -177,7 +177,7 @@ export function PatientList() {
               onClick={() => setFilter(f.value)}
               aria-pressed={filter === f.value}
               className={cn(
-                "min-h-[40px] rounded-full border px-4 text-sm font-medium transition-colors",
+                "min-h-[36px] rounded-full border px-3.5 text-sm font-medium transition-colors",
                 filter === f.value
                   ? "border-brand bg-brand-soft text-brand-dark"
                   : "border-line bg-surface text-ink-muted hover:bg-slate-50"
@@ -192,7 +192,7 @@ export function PatientList() {
               onClick={() => setMine((v) => !v)}
               aria-pressed={mine}
               className={cn(
-                "min-h-[40px] rounded-full border px-4 text-sm font-medium transition-colors",
+                "min-h-[36px] rounded-full border px-3.5 text-sm font-medium transition-colors",
                 mine ? "border-brand bg-brand-soft text-brand-dark" : "border-line bg-surface text-ink-muted hover:bg-slate-50"
               )}
             >
@@ -240,33 +240,29 @@ export function PatientList() {
             columns={columns}
             rowKey={(p) => p.id}
             onRowClick={(p) => router.push(`/pasien/${p.id}`)}
+            compact
             mobileCard={(p) => (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold">{p.nama}</p>
-                    <p className="text-xs text-ink-muted">
-                      {p.noRekamMedis} · {p.jenisKelamin === "L" ? "L" : "P"}, {p.umur} th
-                    </p>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">
+                    {p.nama}{" "}
+                    <span className="text-xs font-normal text-ink-muted">
+                      {p.jenisKelamin === "L" ? "L" : "P"}, {p.umur} th
+                    </span>
+                  </p>
+                  <p className="truncate text-xs text-ink-muted">
+                    {p.noRekamMedis} · {p.kamar}
+                  </p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="shrink-0">
+                      <StatusBadge status={p.status} />
+                    </span>
+                    <span className="truncate text-xs" title={p.diagnosis}>
+                      {p.diagnosis}
+                    </span>
                   </div>
-                  <StatusBadge status={p.status} />
                 </div>
-                <p className="text-sm">{p.diagnosis}</p>
-                <dl className="grid grid-cols-2 gap-2 text-xs text-ink-muted">
-                  <div>
-                    <dt>Kamar</dt>
-                    <dd className="font-medium text-ink">{p.kamar}</dd>
-                  </div>
-                  <div>
-                    <dt>Masuk</dt>
-                    <dd className="font-medium text-ink">{formatTanggal(p.tanggalMasuk)}</dd>
-                  </div>
-                  <div className="col-span-2">
-                    <dt>Dokter</dt>
-                    <dd className="font-medium text-ink">{p.dokter}</dd>
-                  </div>
-                </dl>
-                <Actions p={p} stacked />
+                <Actions p={p} />
               </div>
             )}
           />
