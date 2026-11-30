@@ -67,7 +67,7 @@ export function PatientList() {
       <div className={cn("flex items-center gap-1", stacked && "gap-2")} onClick={(e) => e.stopPropagation()}>
         <Link
           href={`/pasien/${p.id}`}
-          className={stacked ? buttonClasses("secondary", "sm", "flex-1") : "icon-btn"}
+          className={stacked ? buttonClasses("secondary", "sm", "flex-1") : "icon-btn md:!h-8 md:!w-8"}
           aria-label={`Detail ${p.nama}`}
           title="Detail"
         >
@@ -90,7 +90,7 @@ export function PatientList() {
           <button
             type="button"
             onClick={() => setDischarging(p)}
-            className={stacked ? buttonClasses("secondary", "sm", "flex-1") : "icon-btn hover:!bg-red-50 hover:!text-red-600"}
+            className={stacked ? buttonClasses("secondary", "sm", "flex-1") : "icon-btn md:!h-8 md:!w-8 hover:!bg-red-50 hover:!text-red-600"}
             aria-label={`Pulangkan ${p.nama}`}
             title="Pulangkan"
           >
@@ -108,7 +108,7 @@ export function PatientList() {
       key: "nama",
       header: "Pasien",
       cell: (p) => (
-        <div>
+        <div className="whitespace-nowrap leading-tight">
           <p className="font-medium">{p.nama}</p>
           <p className="text-xs text-ink-muted">
             {p.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"} · {p.umur} th
@@ -116,12 +116,20 @@ export function PatientList() {
         </div>
       ),
     },
-    { key: "diagnosis", header: "Diagnosis", cell: (p) => <span className="line-clamp-2">{p.diagnosis}</span>, className: "max-w-[14rem]" },
-    { key: "dokter", header: "Dokter", cell: (p) => p.dokter, className: "hidden xl:table-cell" },
+    {
+      key: "diagnosis",
+      header: "Diagnosis",
+      cell: (p) => (
+        <span className="block truncate" title={p.diagnosis}>
+          {p.diagnosis}
+        </span>
+      ),
+      className: "w-full max-w-0",
+    },
+    { key: "dokter", header: "Dokter", cell: (p) => <span className="whitespace-nowrap">{p.dokter}</span>, className: "hidden xl:table-cell" },
     { key: "kamar", header: "Kamar", cell: (p) => <span className="whitespace-nowrap">{p.kamar}</span> },
-    { key: "masuk", header: "Masuk", cell: (p) => <span className="whitespace-nowrap">{formatTanggal(p.tanggalMasuk)}</span>, className: "hidden lg:table-cell" },
-    { key: "status", header: "Status", cell: (p) => <StatusBadge status={p.status} /> },
-    { key: "aksi", header: "Aksi", cell: (p) => <Actions p={p} />, className: "text-right" },
+    { key: "masuk", header: "Masuk", cell: (p) => <span className="whitespace-nowrap">{formatTanggal(p.tanggalMasuk)}</span>, className: "hidden xl:table-cell" },
+    { key: "status", header: "Status", cell: (p) => <span className="whitespace-nowrap"><StatusBadge status={p.status} /></span> },
   ];
 
   const hasFilter = q.trim() !== "" || filter !== "semua" || mine;
@@ -130,7 +138,7 @@ export function PatientList() {
     <>
       <PageHeader
         title="Data Pasien"
-        description={`${active.length} pasien sedang berada di ruangan. Pasien yang sudah keluar ada di Riwayat Pasien.`}
+        description={`${active.length} pasien sedang dirawat di ruangan.`}
         actions={
           <Button onClick={openAdd}>
             <Plus className="h-4 w-4" aria-hidden /> Tambah Pasien
@@ -138,8 +146,8 @@ export function PatientList() {
         }
       />
 
-      <div className="mb-4 space-y-3">
-        <div className="relative">
+      <div className="mb-3 flex flex-col gap-2 lg:flex-row lg:items-center">
+        <div className="relative lg:w-80 lg:shrink-0">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" aria-hidden />
           <input
             type="search"

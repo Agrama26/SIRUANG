@@ -16,10 +16,12 @@ interface ResponsiveListProps<T> {
   /** Tampilan kartu untuk layar kecil (di bawah 768px). */
   mobileCard: (row: T) => ReactNode;
   onRowClick?: (row: T) => void;
+  /** Baris lebih rapat agar lebih banyak data terlihat tanpa scroll. */
+  compact?: boolean;
 }
 
 /** Tabel di tablet/desktop, otomatis menjadi daftar kartu di smartphone. */
-export function ResponsiveList<T>({ rows, columns, rowKey, mobileCard, onRowClick }: ResponsiveListProps<T>) {
+export function ResponsiveList<T>({ rows, columns, rowKey, mobileCard, onRowClick, compact }: ResponsiveListProps<T>) {
   return (
     <>
       <div className="card hidden overflow-hidden md:block">
@@ -28,7 +30,7 @@ export function ResponsiveList<T>({ rows, columns, rowKey, mobileCard, onRowClic
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-ink-muted">
               <tr>
                 {columns.map((c) => (
-                  <th key={c.key} scope="col" className={cn("px-4 py-3 font-medium", c.className)}>
+                  <th key={c.key} scope="col" className={cn("font-medium", compact ? "px-3 py-2" : "px-4 py-3", c.className)}>
                     {c.header}
                   </th>
                 ))}
@@ -39,10 +41,10 @@ export function ResponsiveList<T>({ rows, columns, rowKey, mobileCard, onRowClic
                 <tr
                   key={rowKey(row)}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={cn("align-top transition-colors hover:bg-slate-50/70", onRowClick && "cursor-pointer")}
+                  className={cn("transition-colors hover:bg-slate-50/70", compact ? "align-middle" : "align-top", onRowClick && "cursor-pointer")}
                 >
                   {columns.map((c) => (
-                    <td key={c.key} className={cn("px-4 py-3", c.className)}>
+                    <td key={c.key} className={cn(compact ? "px-3 py-1.5" : "px-4 py-3", c.className)}>
                       {c.cell(row)}
                     </td>
                   ))}
@@ -53,11 +55,11 @@ export function ResponsiveList<T>({ rows, columns, rowKey, mobileCard, onRowClic
         </div>
       </div>
 
-      <ul className="space-y-3 md:hidden">
+      <ul className={cn("md:hidden", compact ? "space-y-2" : "space-y-3")}>
         {rows.map((row) => (
           <li
             key={rowKey(row)}
-            className={cn("card p-4", onRowClick && "cursor-pointer active:bg-slate-50")}
+            className={cn("card", compact ? "p-3" : "p-4", onRowClick && "cursor-pointer active:bg-slate-50")}
             onClick={onRowClick ? () => onRowClick(row) : undefined}
           >
             {mobileCard(row)}
