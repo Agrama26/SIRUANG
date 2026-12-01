@@ -15,11 +15,6 @@ export function isReportDateEditable(date: string): boolean {
   return date === today || date === addDaysStr(today, -1);
 }
 
-/** Perawat dan admin dapat mengisi laporan; laporan yang sudah ada hanya dapat diubah oleh penulisnya (perawat) atau admin. */
-/**
- * Perawat dan kepala ruangan sama-sama dapat mengisi laporan shift.
- * Laporan yang sudah ada hanya dapat diubah penulisnya (admin tidak menimpa laporan perawat).
- */
 export function canWriteReport(
   user: User | null | undefined,
   patient: Patient,
