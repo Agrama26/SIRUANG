@@ -18,7 +18,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [desktopOpen, setDesktopOpen] = useState(true);
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   const allowed = !!user && canAccess(user.role, pathname);
 
@@ -30,10 +29,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       /* abaikan */
     }
   }, []);
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!ready) return;
@@ -53,28 +48,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const openMenu = useCallback(() => {
-    if (window.matchMedia("(min-width: 1024px)").matches) {
-      toggleDesktop();
-    } else {
-      setMobileOpen(true);
-    }
-  }, [toggleDesktop]);
-
-  const closeMobile = useCallback(() => setMobileOpen(false), []);
-
   if (!ready || !user || !allowed) return <PageLoader />;
 
   return (
     <div className="min-h-screen">
-      <Sidebar
-        desktopOpen={desktopOpen}
-        onToggleDesktop={toggleDesktop}
-        mobileOpen={mobileOpen}
-        onCloseMobile={closeMobile}
-      />
-      <div className={cn("transition-[padding] duration-200", desktopOpen ? "lg:pl-64" : "lg:pl-0")}>
-        <Topbar showOnDesktop={!desktopOpen} onOpenMenu={openMenu} />
+      <Sidebar desktopOpen={desktopOpen} onToggleDesktop={toggleDesktop} />
+      <div className={cn("transition-[padding] duration-200", desktopOpen ? "lg:pl-64" : "lg:pl-16")}>
+        <Topbar />
         <main
           className={cn(
             "mx-auto w-full px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8",

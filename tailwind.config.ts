@@ -24,7 +24,6 @@ const config: Config = {
       keyframes: {
         "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
         "slide-in": { from: { transform: "translateX(100%)" }, to: { transform: "translateX(0)" } },
-        "slide-in-left": { from: { transform: "translateX(-100%)" }, to: { transform: "translateX(0)" } },
         "slide-up": {
           from: { transform: "translateY(24px)", opacity: "0" },
           to: { transform: "translateY(0)", opacity: "1" },
@@ -33,7 +32,6 @@ const config: Config = {
       animation: {
         "fade-in": "fade-in .15s ease-out",
         "slide-in": "slide-in .22s ease-out",
-        "slide-in-left": "slide-in-left .22s ease-out",
         "slide-up": "slide-up .2s ease-out",
       },
     },
