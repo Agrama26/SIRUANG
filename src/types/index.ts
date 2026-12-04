@@ -1,7 +1,10 @@
 export type Role = "admin" | "perawat";
 export type Shift = "pagi" | "siang" | "malam";
 export type PatientStatus = "dirawat" | "persiapan_keluar" | "sudah_keluar";
-export type Gender = "L" | "P";
+/** Masalah keperawatan utama (sesuai rekapitulasi ruang): PK/RPK, halusinasi, waham, ISOS, HDR, DPD, RBD. */
+export type MasalahKeperawatan = "pk_rpk" | "halusinasi" | "waham" | "isos" | "hdr" | "dpd" | "rbd";
+export type Ketergantungan = "total" | "parsial" | "mandiri";
+export type JenisKeluar = "dropping" | "dijemput" | "dipindahkan" | "meninggal";
 export type AuditAction = "tambah" | "edit" | "update" | "discharge";
 export type AuditEntity = "pasien" | "laporan" | "pengguna";
 
@@ -17,13 +20,21 @@ export interface Patient {
   id: string;
   noRekamMedis: string;
   nama: string;
-  jenisKelamin: Gender;
   umur: number;
-  tanggalMasuk: string; // ISO
+  // Alamat
+  desa?: string;
+  kecamatan?: string;
+  kabupaten?: string; // kabupaten / kota
+  dokter: string; // DPJP (kode atau nama dokter)
+  jaminan?: string;
+  tanggalMasuk: string; // ISO: tanggal masuk RSJ
+  pindahanDari?: string; // ruang asal (mis. SERUNE), jika pasien pindahan
+  tanggalPindah?: string; // yyyy-MM-dd: tanggal pindah ke ruang ini
   tanggalKeluar?: string; // ISO
-  diagnosis: string;
-  dokter: string;
-  kamar: string; // kamar / tempat tidur
+  jenisKeluar?: JenisKeluar;
+  tujuanPindah?: string; // ruang tujuan bila dipindahkan
+  masalahKeperawatan?: MasalahKeperawatan;
+  ketergantungan?: Ketergantungan;
   status: PatientStatus;
   perawatPJId?: string; // perawat penanggung jawab
   createdBy: string;
@@ -32,16 +43,13 @@ export interface Patient {
   updatedAt?: string;
 }
 
+/** Laporan rawatan: satu catatan bebas per pasien per shift (sama seperti buku Laporan Rawatan). */
 export interface DailyReport {
   id: string;
   patientId: string;
   tanggal: string; // yyyy-MM-dd
   shift: Shift;
-  kondisi: string;
-  keluhan: string;
-  tindakan: string;
-  perkembangan: string;
-  catatan?: string;
+  catatan: string;
   perawatId: string;
   createdAt: string;
   updatedAt?: string;
