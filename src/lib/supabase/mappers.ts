@@ -1,5 +1,18 @@
-import type { AuditAction, AuditEntity, AuditLog, DailyReport, Gender, Patient, PatientStatus, Role, Shift, User } from "@/types";
-import { ROLE_LABEL, STATUS_LABEL } from "@/lib/constants";
+import type {
+  AuditAction,
+  AuditEntity,
+  AuditLog,
+  DailyReport,
+  JenisKeluar,
+  Ketergantungan,
+  MasalahKeperawatan,
+  Patient,
+  PatientStatus,
+  Role,
+  Shift,
+  User,
+} from "@/types";
+import { KETERGANTUNGAN_LABEL, MASALAH_LABEL, ROLE_LABEL, STATUS_LABEL } from "@/lib/constants";
 import { formatTanggal } from "@/lib/utils";
 
 /* Bentuk baris tabel di Supabase (snake_case). */
@@ -15,13 +28,20 @@ export interface PatientRow {
   id: string;
   no_rekam_medis: string;
   nama: string;
-  jenis_kelamin: Gender;
   umur: number;
-  tanggal_masuk: string;
-  tanggal_keluar: string | null;
-  diagnosis: string;
+  desa: string | null;
+  kecamatan: string | null;
+  kabupaten: string | null;
   dokter: string;
-  kamar: string;
+  jaminan: string | null;
+  tanggal_masuk: string;
+  pindahan_dari: string | null;
+  tanggal_pindah: string | null;
+  tanggal_keluar: string | null;
+  jenis_keluar: JenisKeluar | null;
+  tujuan_pindah: string | null;
+  masalah_keperawatan: MasalahKeperawatan | null;
+  ketergantungan: Ketergantungan | null;
   status: PatientStatus;
   perawat_pj_id: string | null;
   created_by: string;
@@ -35,11 +55,12 @@ export interface ReportRow {
   patient_id: string;
   tanggal: string;
   shift: Shift;
-  kondisi: string;
-  keluhan: string;
-  tindakan: string;
-  perkembangan: string;
   catatan: string | null;
+  // Kolom lama (sebelum format Laporan Rawatan); hanya dibaca agar laporan lama tetap tampil.
+  kondisi?: string | null;
+  keluhan?: string | null;
+  tindakan?: string | null;
+  perkembangan?: string | null;
   perawat_id: string;
   created_at: string;
   updated_at: string | null;
@@ -74,13 +95,20 @@ export const mapPatient = (r: PatientRow): Patient => ({
   id: r.id,
   noRekamMedis: r.no_rekam_medis,
   nama: r.nama,
-  jenisKelamin: r.jenis_kelamin,
   umur: r.umur,
-  tanggalMasuk: r.tanggal_masuk,
-  tanggalKeluar: r.tanggal_keluar ?? undefined,
-  diagnosis: r.diagnosis,
+  desa: r.desa ?? undefined,
+  kecamatan: r.kecamatan ?? undefined,
+  kabupaten: r.kabupaten ?? undefined,
   dokter: r.dokter,
-  kamar: r.kamar,
+  jaminan: r.jaminan ?? undefined,
+  tanggalMasuk: r.tanggal_masuk,
+  pindahanDari: r.pindahan_dari ?? undefined,
+  tanggalPindah: r.tanggal_pindah ?? undefined,
+  tanggalKeluar: r.tanggal_keluar ?? undefined,
+  jenisKeluar: r.jenis_keluar ?? undefined,
+  tujuanPindah: r.tujuan_pindah ?? undefined,
+  masalahKeperawatan: r.masalah_keperawatan ?? undefined,
+  ketergantungan: r.ketergantungan ?? undefined,
   status: r.status,
   perawatPJId: r.perawat_pj_id ?? undefined,
   createdBy: r.created_by,
@@ -89,16 +117,27 @@ export const mapPatient = (r: PatientRow): Patient => ({
   updatedAt: r.updated_at ?? undefined,
 });
 
+/** Laporan lama (kondisi/keluhan/tindakan/perkembangan) digabung menjadi satu catatan agar tetap terbaca. */
+function catatanLama(r: ReportRow): string {
+  if (r.catatan) return r.catatan;
+  const parts: [string, string | null | undefined][] = [
+    ["Kondisi", r.kondisi],
+    ["Keluhan", r.keluhan],
+    ["Tindakan", r.tindakan],
+    ["Perkembangan", r.perkembangan],
+  ];
+  return parts
+    .filter(([, v]) => v)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join("\n");
+}
+
 export const mapReport = (r: ReportRow): DailyReport => ({
   id: r.id,
   patientId: r.patient_id,
   tanggal: r.tanggal,
   shift: r.shift,
-  kondisi: r.kondisi,
-  keluhan: r.keluhan,
-  tindakan: r.tindakan,
-  perkembangan: r.perkembangan,
-  catatan: r.catatan ?? undefined,
+  catatan: catatanLama(r),
   perawatId: r.perawat_id,
   createdAt: r.created_at,
   updatedAt: r.updated_at ?? undefined,
@@ -114,7 +153,12 @@ function humanize(field: string | undefined, value: string | null, nameOf: (id: 
       return ROLE_LABEL[value as Role] ?? value;
     case "Jenis Kelamin":
       return value === "L" ? "Laki-laki" : value === "P" ? "Perempuan" : value;
+    case "Masalah Keperawatan":
+      return MASALAH_LABEL[value as MasalahKeperawatan] ?? value;
+    case "Tingkat Ketergantungan":
+      return KETERGANTUNGAN_LABEL[value as Ketergantungan] ?? value;
     case "Tanggal Masuk":
+    case "Tanggal Pindah":
       return /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatTanggal(value) : value;
     case "Perawat Penanggung Jawab":
       return nameOf(value) ?? "—";

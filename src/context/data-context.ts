@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { AuditLog, DailyReport, Patient, Role, User } from "@/types";
+import type { DischargeInput } from "@/lib/validations/discharge";
 import type { PatientInput } from "@/lib/validations/patient";
 import type { ReportInput } from "@/lib/validations/report";
 import type { UserInput } from "@/lib/validations/user";
@@ -23,7 +24,8 @@ export interface DataContextValue {
   addPatient: (input: PatientInput) => MaybePromise<Patient>;
   /** Mengembalikan jumlah field yang berubah (0 = tidak ada perubahan). */
   updatePatient: (id: string, input: PatientInput) => MaybePromise<number>;
-  dischargePatient: (id: string) => MaybePromise<void>;
+  /** Pasien keluar: data tidak dihapus, hanya status, tanggal, dan keterangan keluar. */
+  dischargePatient: (id: string, input: DischargeInput) => MaybePromise<void>;
   /** Membuat laporan baru atau memperbarui laporan pada pasien + tanggal + shift yang sama. */
   saveReport: (input: ReportInput) => MaybePromise<DailyReport>;
   addUser: (input: UserInput & { password: string }) => MaybePromise<void>;

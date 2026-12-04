@@ -30,6 +30,8 @@ export function combineDate(date: string, timeFrom: Date = new Date()) {
 }
 
 export const formatTanggal = (v: string) => format(parseISO(v), "d MMM yyyy", { locale: localeId });
+/** "2026-11" → "November 2026" */
+export const formatBulan = (ym: string) => format(parseISO(`${ym}-01`), "MMMM yyyy", { locale: localeId });
 export const formatTanggalSingkat = (v: string) => format(parseISO(v), "d MMM", { locale: localeId });
 export const formatTanggalPanjang = (v: string) =>
   format(parseISO(v), "EEEE, d MMMM yyyy", { locale: localeId });

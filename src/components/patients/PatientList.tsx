@@ -8,6 +8,7 @@ import type { Patient, PatientStatus } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { canManagePatient } from "@/lib/permissions";
+import { MASALAH_SINGKAT } from "@/lib/constants";
 import { cn, formatTanggal } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -45,7 +46,11 @@ export function PatientList() {
       .filter((p) => filter === "semua" || p.status === filter)
       .filter((p) => !mine || p.perawatPJId === user?.id)
       .filter(
-        (p) => !term || p.nama.toLowerCase().includes(term) || p.noRekamMedis.toLowerCase().includes(term)
+        (p) =>
+          !term ||
+          p.nama.toLowerCase().includes(term) ||
+          p.noRekamMedis.toLowerCase().includes(term) ||
+          p.dokter.toLowerCase().includes(term)
       )
       .sort((a, b) => b.tanggalMasuk.localeCompare(a.tanggalMasuk));
   }, [active, filter, mine, q, user?.id]);
@@ -78,7 +83,7 @@ export function PatientList() {
           <button
             type="button"
             onClick={() => openEdit(p)}
-            className={stacked ? buttonClasses("secondary", "sm", "flex-1") : "icon-btn"}
+            className={stacked ? buttonClasses("secondary", "sm", "flex-1") : "icon-btn md:!h-8 md:!w-8"}
             aria-label={`Edit ${p.nama}`}
             title="Edit"
           >
@@ -111,25 +116,27 @@ export function PatientList() {
         <div className="whitespace-nowrap leading-tight">
           <p className="font-medium">{p.nama}</p>
           <p className="text-xs text-ink-muted">
-            {p.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"} · {p.umur} th
+            {p.umur} th{p.kabupaten ? ` · ${p.kabupaten}` : ""}
           </p>
         </div>
       ),
     },
     {
-      key: "diagnosis",
-      header: "Diagnosis",
-      cell: (p) => (
-        <span className="block truncate" title={p.diagnosis}>
-          {p.diagnosis}
-        </span>
-      ),
-      className: "w-full max-w-0",
+      key: "masalah",
+      header: "Masalah keperawatan",
+      cell: (p) => (p.masalahKeperawatan ? <span className="whitespace-nowrap">{MASALAH_SINGKAT[p.masalahKeperawatan]}</span> : <span className="text-ink-muted">—</span>),
+      className: "hidden lg:table-cell",
     },
-    { key: "dokter", header: "Dokter", cell: (p) => <span className="whitespace-nowrap">{p.dokter}</span>, className: "hidden xl:table-cell" },
-    { key: "kamar", header: "Kamar", cell: (p) => <span className="whitespace-nowrap">{p.kamar}</span> },
-    { key: "masuk", header: "Masuk", cell: (p) => <span className="whitespace-nowrap">{formatTanggal(p.tanggalMasuk)}</span>, className: "hidden xl:table-cell" },
+    { key: "dokter", header: "DPJP", cell: (p) => <span className="whitespace-nowrap">{p.dokter}</span> },
+    {
+      key: "asal",
+      header: "Asal",
+      cell: (p) => (p.pindahanDari ? <span className="whitespace-nowrap">{p.pindahanDari}</span> : <span className="text-ink-muted">—</span>),
+      className: "hidden xl:table-cell",
+    },
+    { key: "masuk", header: "Masuk RSJ", cell: (p) => <span className="whitespace-nowrap">{formatTanggal(p.tanggalMasuk)}</span>, className: "hidden md:table-cell" },
     { key: "status", header: "Status", cell: (p) => <span className="whitespace-nowrap"><StatusBadge status={p.status} /></span> },
+    { key: "aksi", header: "Aksi", cell: (p) => <Actions p={p} />, className: "text-right" },
   ];
 
   const hasFilter = q.trim() !== "" || filter !== "semua" || mine;
@@ -153,9 +160,9 @@ export function PatientList() {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Cari nama pasien atau nomor rekam medis…"
+            placeholder="Cari nama, no. RM, atau DPJP…"
             aria-label="Cari pasien"
-            className="input pl-9 pr-10"
+            className="input pl-9 pr-10 lg:!min-h-[40px]"
           />
           {q && (
             <button
@@ -245,20 +252,18 @@ export function PatientList() {
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">
-                    {p.nama}{" "}
-                    <span className="text-xs font-normal text-ink-muted">
-                      {p.jenisKelamin === "L" ? "L" : "P"}, {p.umur} th
-                    </span>
+                    {p.nama} <span className="text-xs font-normal text-ink-muted">{p.umur} th</span>
                   </p>
                   <p className="truncate text-xs text-ink-muted">
-                    {p.noRekamMedis} · {p.kamar}
+                    {p.noRekamMedis} · DPJP {p.dokter}
+                    {p.kabupaten ? ` · ${p.kabupaten}` : ""}
                   </p>
                   <div className="mt-1 flex items-center gap-2">
                     <span className="shrink-0">
                       <StatusBadge status={p.status} />
                     </span>
-                    <span className="truncate text-xs" title={p.diagnosis}>
-                      {p.diagnosis}
+                    <span className="truncate text-xs">
+                      {p.masalahKeperawatan ? MASALAH_SINGKAT[p.masalahKeperawatan] : "Masalah keperawatan belum diisi"}
                     </span>
                   </div>
                 </div>

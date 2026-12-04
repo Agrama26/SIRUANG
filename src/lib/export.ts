@@ -26,8 +26,22 @@ export async function exportToExcel(fileName: string, sections: ExportSection[])
   XLSX.writeFile(wb, `${safe(fileName)}.xlsx`);
 }
 
+/** Blok tanda tangan di akhir PDF (mis. Kepala Ruang). */
+export interface PdfSignature {
+  tempatTanggal: string;
+  jabatan: string;
+  nama: string;
+  nip?: string;
+}
+
 /** Ekspor ke PDF (A4 landscape): setiap bagian menjadi tabel tersendiri. */
-export async function exportToPDF(fileName: string, title: string, subtitle: string, sections: ExportSection[]) {
+export async function exportToPDF(
+  fileName: string,
+  title: string,
+  subtitle: string,
+  sections: ExportSection[],
+  signature?: PdfSignature
+) {
   const [{ jsPDF }, autoTableModule] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
   const autoTable = autoTableModule.default;
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
@@ -59,6 +73,21 @@ export async function exportToPDF(fileName: string, title: string, subtitle: str
     });
     y = lastY() + 28;
   });
+
+  if (signature) {
+    const pageH = doc.internal.pageSize.getHeight();
+    const pageW = doc.internal.pageSize.getWidth();
+    if (y + 110 > pageH) {
+      doc.addPage();
+      y = 40;
+    }
+    const x = pageW - 40;
+    doc.setFontSize(10);
+    doc.text(signature.tempatTanggal, x, y, { align: "right" });
+    doc.text(signature.jabatan, x, y + 14, { align: "right" });
+    doc.text(signature.nama, x, y + 70, { align: "right" });
+    doc.text(signature.nip ? `NIP ${signature.nip}` : "NIP ......................................", x, y + 84, { align: "right" });
+  }
 
   doc.save(`${safe(fileName)}.pdf`);
 }

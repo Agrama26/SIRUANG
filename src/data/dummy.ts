@@ -1,8 +1,9 @@
-import type { AuditLog, DailyReport, Patient, PatientStatus, User } from "@/types";
+import type { AuditLog, DailyReport, JenisKeluar, Patient, PatientStatus, User } from "@/types";
 import type { DB } from "@/types/db";
 import { DEMO_PASSWORD, SHIFTS } from "@/lib/constants";
 import { buildLog } from "@/lib/audit";
 import { toDateStr } from "@/lib/utils";
+import { keteranganKeluar } from "@/lib/ward";
 
 /**
  * Data dummy mode demo. Semua tanggal dihitung relatif terhadap hari ini
@@ -35,140 +36,112 @@ export const USERS: User[] = [
 
 const NURSES = ["u-maulida", "u-rizki", "u-nurul", "u-fadhli"];
 
-const D1 = "dr. Syarifah Aini, Sp.KJ";
-const D2 = "dr. Hendra Gunawan, Sp.KJ";
-const D3 = "dr. Aulia Rahman, Sp.KJ";
-
 type When = [days: number, h: number, m?: number];
 
-const POOL = {
-  kondisi: [
-    "Tenang, kooperatif, kontak mata baik",
-    "Gelisah ringan, sesekali mondar-mandir",
-    "Tampak murung, bicara pelan",
-    "Tidur cukup, afek stabil",
-    "Waspada, mudah curiga namun dapat diarahkan",
-    "Kooperatif, mau mengikuti aktivitas ruangan",
-  ],
-  tindakan: [
-    "Observasi tanda vital dan perilaku; pemberian obat oral sesuai instruksi dokter",
-    "Terapi aktivitas kelompok dan edukasi kepatuhan minum obat",
-    "Komunikasi terapeutik dan pemantauan pola tidur",
-    "Pemberian obat sesuai jadwal, pantau efek samping",
-    "Observasi ketat risiko perilaku kekerasan dan pemenuhan kebutuhan dasar",
-  ],
-  perkembangan: [
-    "Kondisi membaik dibanding shift sebelumnya",
-    "Kondisi stabil, belum ada perubahan bermakna",
-    "Mulai mau berinteraksi dengan pasien lain",
-    "Kecemasan menurun, pola tidur membaik",
-    "Masih perlu pemantauan, respons obat belum optimal",
-  ],
-};
+const NOTES = [
+  "Tampak tenang, kooperatif. Obat oral diminum habis. Tidur cukup.",
+  "Inj. Haloperidol 1 amp K/P IM jika TD > 100/60 mmHg.",
+  "Resiko lari. Observasi ketat, pastikan pasien tidak sendirian di kamar mandi.",
+  "Pasien tampak bingung dan bicara tidak nyambung. Mohon diobservasi.",
+  "Mengikuti terapi aktivitas kelompok, mau berinteraksi dengan pasien lain.",
+  "Gelisah ringan menjelang malam, dapat diarahkan dengan komunikasi terapeutik.",
+  "Keluarga berkunjung, pasien tampak lebih tenang. SEP (-) Lap Case Manager (+).",
+  "Makan habis 1 porsi, minum cukup. Mandi dibantu sebagian.",
+  "Mendengar bisikan, mau menceritakan isi bisikan. Latihan menghardik dilakukan.",
+  "Pasien menolak minum obat, dibujuk dan akhirnya mau. Pantau efek samping.",
+];
 
-const KELUHAN: Record<string, string[]> = {
-  "p-101": ["Mendengar bisikan yang menyuruhnya melakukan sesuatu", "Merasa ada yang mengawasi", "Sulit tidur dan mudah curiga"],
-  "p-102": ["Merasa sedih dan tidak berharga", "Nafsu makan menurun", "Sulit memulai tidur"],
-  "p-103": ["Banyak bicara dan sulit diam", "Tidur hanya sekitar 3 jam", "Mudah tersinggung"],
-  "p-104": ["Bicara tidak nyambung dan tertawa sendiri", "Mengeluh gelisah", "Mendengar suara-suara"],
-  "p-105": ["Nyeri otot dan menggigil", "Craving dan sulit tidur", "Mual dan tidak nafsu makan"],
-  "p-106": ["Cemas berlebihan dan jantung berdebar", "Sulit berkonsentrasi", "Mudah lelah dan tegang"],
-  "p-107": ["Disorientasi waktu dan tempat", "Gelisah menjelang malam", "Sering lupa baru selesai makan"],
-  "p-108": ["Bicara kacau dan mudah marah", "Melihat bayangan yang tidak nyata", "Menolak makan"],
-  "p-109": ["Murung dan menarik diri", "Tidak bersemangat beraktivitas", "Merasa bersalah berlebihan"],
-  "p-098": ["Bicara tidak terarah", "Tertawa sendiri", "Menyendiri"],
-  "p-095": ["Sedih berkepanjangan", "Energi menurun", "Sulit tidur"],
-  "p-092": ["Murung dan menangis", "Nafsu makan menurun", "Merasa tidak berguna"],
-};
+interface Spec {
+  id: string;
+  rm: string;
+  nama: string;
+  umur: number;
+  kab: string;
+  dpjp: "FA" | "DS";
+  masuk: When; // masuk RSJ
+  pindah?: [days: number, dari: string]; // pindah ke ruangan ini
+  masalah: Patient["masalahKeperawatan"];
+  ket: Patient["ketergantungan"];
+  status: PatientStatus;
+  pj: string;
+  keluar?: [days: number, jenis: JenisKeluar, tujuan?: string];
+}
+
+const SPECS: Spec[] = [
+  { id: "p-101", rm: "26101", nama: "Muhammad Iqbal", umur: 34, kab: "Banda Aceh", dpjp: "DS", masuk: [70, 9], masalah: "halusinasi", ket: "mandiri", status: "dirawat", pj: "u-maulida" },
+  { id: "p-102", rm: "26102", nama: "Nurhayati", umur: 41, kab: "Aceh Besar", dpjp: "FA", masuk: [62, 10], masalah: "hdr", ket: "mandiri", status: "dirawat", pj: "u-nurul" },
+  { id: "p-103", rm: "26103", nama: "Teuku Faisal", umur: 27, kab: "Pidie", dpjp: "FA", masuk: [58, 8], masalah: "pk_rpk", ket: "mandiri", status: "persiapan_keluar", pj: "u-rizki" },
+  { id: "p-104", rm: "26104", nama: "Cut Rahmah", umur: 52, kab: "Bireuen", dpjp: "DS", masuk: [47, 11], masalah: "waham", ket: "parsial", status: "dirawat", pj: "u-maulida" },
+  { id: "p-105", rm: "26105", nama: "Zulkifli", umur: 45, kab: "Aceh Utara", dpjp: "DS", masuk: [33, 14], pindah: [20, "SERUNE"], masalah: "pk_rpk", ket: "mandiri", status: "dirawat", pj: "u-fadhli" },
+  { id: "p-106", rm: "26106", nama: "Rini Marlina", umur: 23, kab: "Banda Aceh", dpjp: "FA", masuk: [26, 13], pindah: [18, "SERUNE"], masalah: "isos", ket: "mandiri", status: "dirawat", pj: "u-nurul" },
+  { id: "p-107", rm: "26107", nama: "Bustami", umur: 58, kab: "Lhokseumawe", dpjp: "FA", masuk: [90, 9], masalah: "dpd", ket: "total", status: "persiapan_keluar", pj: "u-rizki" },
+  { id: "p-108", rm: "26108", nama: "Salsabila Putri", umur: 19, kab: "Aceh Tamiang", dpjp: "DS", masuk: [3, 7], pindah: [2, "MELUR"], masalah: "halusinasi", ket: "mandiri", status: "dirawat", pj: "u-maulida" },
+  { id: "p-109", rm: "26109", nama: "Azhari", umur: 36, kab: "Aceh Timur", dpjp: "FA", masuk: [15, 15], pindah: [9, "SERUNE"], masalah: "rbd", ket: "mandiri", status: "dirawat", pj: "u-rizki" },
+  { id: "p-110", rm: "26110", nama: "Marlina", umur: 29, kab: "Aceh Barat", dpjp: "DS", masuk: [21, 10], pindah: [8, "SERUNE"], masalah: "hdr", ket: "mandiri", status: "dirawat", pj: "u-fadhli" },
+  { id: "p-111", rm: "26111", nama: "Syarifuddin", umur: 49, kab: "Pidie Jaya", dpjp: "FA", masuk: [120, 9], masalah: "halusinasi", ket: "parsial", status: "dirawat", pj: "u-nurul" },
+  { id: "p-112", rm: "26112", nama: "Cut Nyak Dien", umur: 38, kab: "Aceh Selatan", dpjp: "DS", masuk: [44, 10], masalah: "isos", ket: "mandiri", status: "dirawat", pj: "u-rizki" },
+  { id: "p-113", rm: "26113", nama: "Rahmat Hidayat", umur: 31, kab: "Langsa", dpjp: "FA", masuk: [12, 9], pindah: [5, "SERUNE"], masalah: "pk_rpk", ket: "mandiri", status: "dirawat", pj: "u-maulida" },
+  { id: "p-114", rm: "26114", nama: "Sakdiah", umur: 44, kab: "Bener Meriah", dpjp: "DS", masuk: [77, 11], masalah: "waham", ket: "mandiri", status: "dirawat", pj: "u-fadhli" },
+  // Sudah keluar (masuk Riwayat Pasien, ikut rekapitulasi bulan berjalan)
+  { id: "p-098", rm: "26098", nama: "Hasballah", umur: 39, kab: "Banda Aceh", dpjp: "DS", masuk: [60, 10], masalah: "pk_rpk", ket: "mandiri", status: "sudah_keluar", pj: "u-rizki", keluar: [0, "dropping"] },
+  { id: "p-095", rm: "26095", nama: "Mariana", umur: 31, kab: "Aceh Besar", dpjp: "FA", masuk: [40, 9], masalah: "hdr", ket: "mandiri", status: "sudah_keluar", pj: "u-fadhli", keluar: [2, "dijemput"] },
+  { id: "p-092", rm: "26092", nama: "Tengku Alamsyah", umur: 48, kab: "Pidie", dpjp: "DS", masuk: [50, 13], masalah: "isos", ket: "mandiri", status: "sudah_keluar", pj: "u-nurul", keluar: [4, "dipindahkan", "SERUNE"] },
+  { id: "p-090", rm: "26090", nama: "Fitriani", umur: 26, kab: "Aceh Utara", dpjp: "FA", masuk: [30, 10], pindah: [25, "SERUNE"], masalah: "halusinasi", ket: "mandiri", status: "sudah_keluar", pj: "u-maulida", keluar: [6, "dropping"] },
+  { id: "p-088", rm: "26088", nama: "Ismail", umur: 62, kab: "Bireuen", dpjp: "FA", masuk: [45, 8], masalah: "dpd", ket: "total", status: "sudah_keluar", pj: "u-rizki", keluar: [9, "meninggal"] },
+  { id: "p-085", rm: "26085", nama: "Yusnidar", umur: 35, kab: "Lhokseumawe", dpjp: "DS", masuk: [55, 9], masalah: "waham", ket: "parsial", status: "sudah_keluar", pj: "u-fadhli", keluar: [14, "dijemput"] },
+  { id: "p-080", rm: "26080", nama: "Ridwan", umur: 33, kab: "Aceh Tengah", dpjp: "DS", masuk: [75, 10], masalah: "pk_rpk", ket: "mandiri", status: "sudah_keluar", pj: "u-nurul", keluar: [25, "dropping"] },
+];
 
 export function buildSeed(): DB {
-  const admit: Record<string, { d: number; h: number }> = {};
-  const leave: Record<string, number> = {};
-
-  const mk = (
-    id: string,
-    rm: string,
-    nama: string,
-    jk: "L" | "P",
-    umur: number,
-    masuk: When,
-    diagnosis: string,
-    dokter: string,
-    kamar: string,
-    status: PatientStatus,
-    pj: string,
-    keluar?: When
-  ): Patient => {
-    admit[id] = { d: masuk[0], h: masuk[1] };
-    if (keluar) leave[id] = keluar[0];
-    const tanggalMasuk = at(masuk[0], masuk[1], masuk[2] ?? 0);
+  const patients: Patient[] = SPECS.map((sp) => {
+    const tanggalMasuk = at(sp.masuk[0], sp.masuk[1], sp.masuk[2] ?? 0);
     return {
-      id,
-      noRekamMedis: rm,
-      nama,
-      jenisKelamin: jk,
-      umur,
+      id: sp.id,
+      noRekamMedis: sp.rm,
+      nama: sp.nama,
+      umur: sp.umur,
+      desa: undefined,
+      kecamatan: undefined,
+      kabupaten: sp.kab,
+      dokter: sp.dpjp,
       tanggalMasuk,
-      tanggalKeluar: keluar ? at(keluar[0], keluar[1], keluar[2] ?? 0) : undefined,
-      diagnosis,
-      dokter,
-      kamar,
-      status,
-      perawatPJId: pj,
-      createdBy: pj,
+      pindahanDari: sp.pindah?.[1],
+      tanggalPindah: sp.pindah ? dayStr(sp.pindah[0]) : undefined,
+      tanggalKeluar: sp.keluar ? at(sp.keluar[0], 8, 30) : undefined,
+      jenisKeluar: sp.keluar?.[1],
+      tujuanPindah: sp.keluar?.[2],
+      masalahKeperawatan: sp.masalah,
+      ketergantungan: sp.ket,
+      status: sp.status,
+      perawatPJId: sp.pj,
+      createdBy: sp.pj,
       createdAt: tanggalMasuk,
     };
-  };
+  });
 
-  const patients: Patient[] = [
-    mk("p-101", "RM-2026-0101", "Muhammad Iqbal", "L", 34, [6, 9, 20], "Skizofrenia paranoid", D1, "Melati 01-A", "dirawat", "u-maulida"),
-    mk("p-102", "RM-2026-0102", "Nurhayati", "P", 41, [4, 10, 5], "Gangguan depresi berat", D2, "Melati 02-B", "dirawat", "u-nurul"),
-    mk("p-103", "RM-2026-0103", "Teuku Faisal", "L", 27, [9, 8, 45], "Gangguan bipolar episode manik", D3, "Melati 03-A", "persiapan_keluar", "u-rizki"),
-    mk("p-104", "RM-2026-0104", "Cut Rahmah", "P", 52, [12, 11, 0], "Gangguan skizoafektif", D1, "Melati 04-A", "dirawat", "u-maulida"),
-    mk("p-105", "RM-2026-0105", "Zulkifli", "L", 45, [3, 14, 30], "Gangguan penggunaan zat (opioid)", D2, "Melati 05-B", "dirawat", "u-fadhli"),
-    mk("p-106", "RM-2026-0106", "Rini Marlina", "P", 23, [2, 13, 10], "Gangguan kecemasan menyeluruh", D3, "Melati 06-A", "dirawat", "u-nurul"),
-    mk("p-107", "RM-2026-0107", "Bustami", "L", 58, [14, 9, 0], "Demensia dengan gangguan perilaku", D1, "Melati 07-B", "persiapan_keluar", "u-rizki"),
-    mk("p-108", "RM-2026-0108", "Salsabila Putri", "P", 19, [0, 7, 15], "Gangguan psikotik akut", D2, "Melati 08-A", "dirawat", "u-maulida"),
-    mk("p-109", "RM-2026-0109", "Azhari", "L", 36, [5, 15, 40], "Gangguan depresi berat", D3, "Melati 09-B", "dirawat", "u-rizki"),
-    // Sudah keluar (masuk riwayat pasien)
-    mk("p-098", "RM-2026-0098", "Hasballah", "L", 39, [18, 10, 0], "Skizofrenia hebefrenik", D1, "Melati 10-A", "sudah_keluar", "u-rizki", [0, 8, 40]),
-    mk("p-095", "RM-2026-0095", "Mariana", "P", 31, [25, 9, 30], "Gangguan bipolar episode depresi", D3, "Melati 11-B", "sudah_keluar", "u-fadhli", [5, 10, 15]),
-    mk("p-092", "RM-2026-0092", "Tengku Alamsyah", "L", 48, [30, 13, 0], "Gangguan depresi berat", D2, "Melati 12-A", "sudah_keluar", "u-nurul", [12, 11, 30]),
-  ];
-
-  /* ---------- Laporan harian per shift ---------- */
+  /* ---------- Laporan rawatan per shift (3 hari terakhir) ---------- */
   const nowH = new Date().getHours();
   const reports: DailyReport[] = [];
 
   patients.forEach((p, pi) => {
-    const endDay = p.status === "sudah_keluar" ? leave[p.id] + 1 : 0;
-    const startDay = Math.min(admit[p.id].d, endDay + 3);
-    for (let d = startDay; d >= endDay; d--) {
+    const sp = SPECS[pi];
+    const startDay = sp.pindah ? sp.pindah[0] : sp.masuk[0];
+    const endDay = sp.keluar ? sp.keluar[0] : 0;
+    for (let d = Math.min(startDay, 3); d >= endDay; d--) {
       SHIFTS.forEach((s, si) => {
-        const startH = [7, 14, 21][si];
-        if (d === admit[p.id].d && startH < admit[p.id].h) return;
         if (d === 0) {
           if (si === 0 && nowH < 8) return;
-          if (si === 1 && !(nowH >= 15 && pi < 5)) return;
+          if (si === 1 && !(nowH >= 15 && pi % 3 !== 0)) return;
           if (si === 2) return;
         }
-        const keluhan = KELUHAN[p.id] ?? KELUHAN["p-101"];
-        const catatan =
-          si === 2
-            ? "Pasien tidur ± 6 jam, tidak ada insiden selama shift."
-            : pi % 4 === 0 && si === 0
-              ? "Keluarga berkunjung, pasien tampak lebih tenang."
-              : undefined;
+        // Pada hari keluar, hanya shift pagi yang tercatat
+        if (sp.keluar && d === endDay && si > 0) return;
         reports.push({
           id: `r-${p.id}-${dayStr(d)}-${s.value}`,
           patientId: p.id,
           tanggal: dayStr(d),
           shift: s.value,
-          kondisi: POOL.kondisi[(pi * 3 + d + si) % POOL.kondisi.length],
-          keluhan: keluhan[(d + si) % keluhan.length],
-          tindakan: POOL.tindakan[(pi + d * 2 + si) % POOL.tindakan.length],
-          perkembangan: POOL.perkembangan[(pi + d + si * 2) % POOL.perkembangan.length],
-          catatan,
+          catatan: NOTES[(pi * 3 + d + si) % NOTES.length],
           perawatId: NURSES[(pi + si + d) % NURSES.length],
           createdAt: at(d, [11, 17, 21][si], 30),
         });
@@ -184,7 +157,6 @@ export function buildSeed(): DB {
   /* ---------- Audit trail ---------- */
   const logs: AuditLog[] = [];
 
-  // Penerimaan & pemulangan pasien
   patients.forEach((p) => {
     logs.push(
       buildLog(user(p.createdBy), {
@@ -195,7 +167,7 @@ export function buildSeed(): DB {
         patientNama: p.nama,
         field: "Data pasien",
         before: "—",
-        after: `${p.diagnosis} · ${p.kamar}`,
+        after: `${p.noRekamMedis} · DPJP ${p.dokter}`,
         deskripsi: `menambahkan pasien baru: ${p.nama}`,
         waktu: p.createdAt,
       })
@@ -211,14 +183,13 @@ export function buildSeed(): DB {
           field: "Status",
           before: "Dirawat",
           after: "Sudah Keluar",
-          deskripsi: `memulangkan pasien ${p.nama}`,
+          deskripsi: `memulangkan pasien ${p.nama} (${keteranganKeluar(p).toLowerCase()})`,
           waktu: p.tanggalKeluar,
         })
       );
     }
   });
 
-  // Diagnosis diperbarui (hari ini)
   logs.push(
     buildLog(user("u-nurul"), {
       aksi: "update",
@@ -226,16 +197,12 @@ export function buildSeed(): DB {
       entitasId: "p-102",
       patientId: "p-102",
       patientNama: pat("p-102").nama,
-      field: "Diagnosis",
-      before: "Gangguan depresi",
-      after: pat("p-102").diagnosis,
-      deskripsi: `memperbarui diagnosis pasien ${pat("p-102").nama}`,
+      field: "Masalah Keperawatan",
+      before: "Isolasi Sosial",
+      after: "Harga Diri Rendah",
+      deskripsi: `memperbarui masalah keperawatan pasien ${pat("p-102").nama}`,
       waktu: at(0, 9, 30),
-    })
-  );
-
-  // Status diubah ke persiapan keluar (kemarin)
-  logs.push(
+    }),
     buildLog(user("u-rizki"), {
       aksi: "update",
       entitas: "pasien",
@@ -247,22 +214,6 @@ export function buildSeed(): DB {
       after: "Persiapan Keluar",
       deskripsi: `memperbarui status pasien ${pat("p-103").nama}`,
       waktu: at(1, 10, 20),
-    })
-  );
-
-  // Perubahan data administratif
-  logs.push(
-    buildLog(user("u-maulida"), {
-      aksi: "edit",
-      entitas: "pasien",
-      entitasId: "p-104",
-      patientId: "p-104",
-      patientNama: pat("p-104").nama,
-      field: "Kamar / Tempat Tidur",
-      before: "Melati 03-B",
-      after: "Melati 04-A",
-      deskripsi: `mengubah kamar / tempat tidur pasien ${pat("p-104").nama}`,
-      waktu: at(2, 14, 5),
     }),
     buildLog(user("u-maulida"), {
       aksi: "edit",
@@ -270,25 +221,15 @@ export function buildSeed(): DB {
       entitasId: "p-101",
       patientId: "p-101",
       patientNama: pat("p-101").nama,
-      field: "Dokter Penanggung Jawab",
-      before: D2,
-      after: D1,
-      deskripsi: `mengubah dokter penanggung jawab pasien ${pat("p-101").nama}`,
-      waktu: at(3, 16, 0)
+      field: "DPJP",
+      before: "FA",
+      after: "DS",
+      deskripsi: `mengubah DPJP pasien ${pat("p-101").nama}`,
+      waktu: at(3, 16, 0),
     })
   );
 
-  // Perubahan laporan (laporan ikut diberi penanda updatedAt dan penulis yang sesuai)
-  const editReport = (
-    pid: string,
-    d: number,
-    shift: "pagi" | "siang" | "malam",
-    uid: string,
-    field: "kondisi" | "perkembangan",
-    before: string,
-    h: number,
-    m: number
-  ) => {
+  const editReport = (pid: string, d: number, shift: "pagi" | "siang" | "malam", uid: string, before: string, h: number, m: number) => {
     const rep = findReport(pid, d, shift);
     if (!rep) return;
     const waktu = at(d, h, m);
@@ -301,19 +242,18 @@ export function buildSeed(): DB {
         entitasId: rep.id,
         patientId: pid,
         patientNama: pat(pid).nama,
-        field: field === "kondisi" ? "Kondisi" : "Perkembangan",
+        field: "Catatan",
         before,
-        after: rep[field],
+        after: rep.catatan,
         deskripsi: `memperbarui laporan shift ${shift} pasien ${pat(pid).nama}`,
         waktu,
       })
     );
   };
-  editReport("p-103", 0, "pagi", "u-fadhli", "kondisi", "Gelisah ringan", 10, 5);
-  editReport("p-106", 1, "siang", "u-nurul", "perkembangan", "Kondisi stabil", 18, 45);
-  editReport("p-105", 1, "malam", "u-fadhli", "perkembangan", "Belum ada perubahan", 22, 10);
+  editReport("p-103", 0, "pagi", "u-fadhli", "Tampak tenang.", 10, 5);
+  editReport("p-106", 1, "siang", "u-nurul", "Obat diminum.", 18, 45);
+  editReport("p-105", 1, "malam", "u-fadhli", "Tidur cukup.", 22, 10);
 
-  // Pengelolaan akun oleh kepala ruangan
   logs.push(
     buildLog(user("u-admin"), {
       aksi: "edit",

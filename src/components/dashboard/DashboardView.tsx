@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { SHIFTS, SHIFT_LABEL, STATUS_LABEL } from "@/lib/constants";
 import { formatTanggalPanjang, getShiftContext, isoToDateStr, salam, todayStr } from "@/lib/utils";
+import { startDate } from "@/lib/ward";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "./StatCard";
 import { ShiftChart } from "./ShiftChart";
@@ -21,7 +22,7 @@ export function DashboardView() {
   const data = useMemo(() => {
     const today = todayStr();
     const aktif = patients.filter((p) => p.status !== "sudah_keluar");
-    const masukHariIni = patients.filter((p) => isoToDateStr(p.tanggalMasuk) === today).length;
+    const masukHariIni = patients.filter((p) => startDate(p) === today).length;
     const keluarHariIni = patients.filter((p) => p.tanggalKeluar && isoToDateStr(p.tanggalKeluar) === today).length;
     const dirawat = aktif.filter((p) => p.status === "dirawat").length;
     const persiapan = aktif.filter((p) => p.status === "persiapan_keluar").length;

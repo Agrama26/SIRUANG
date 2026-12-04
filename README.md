@@ -29,7 +29,7 @@ dan `siruang:session:v1` di localStorage.
 | Dashboard, Data Pasien, Riwayat Pasien | ✔ semua pasien | ✔ |
 | Tambah pasien | ✔ | ✔ (otomatis jadi penanggung jawab) |
 | Edit / pulangkan pasien | ✔ semua pasien aktif | hanya pasien yang menjadi tanggung jawabnya |
-| Isi / ubah laporan shift | ✘ (hanya memantau) | ✔ (hari ini & kemarin; ubah hanya laporan miliknya) |
+| Isi / ubah laporan shift | ✔ (hari ini & kemarin; ubah hanya laporan miliknya) | ✔ (hari ini & kemarin; ubah hanya laporan miliknya) |
 | Aktivitas Pengguna (audit trail) | ✔ | ✘ |
 | Laporan & Rekapitulasi + ekspor | ✔ | ✘ |
 | Kelola akun pengguna | ✔ | ✘ |
@@ -48,7 +48,7 @@ src/
   context/             DataContext (pemilih mode), DummyProvider, SupabaseProvider, Toast
   lib/                 permissions, rbac, audit, export, utils, validations
   data/dummy.ts        data dummy (tanggal relatif terhadap hari ini)
-supabase/migrations/   0001_init.sql (tabel, RLS, trigger audit) + 0002_fixes.sql (perbaikan, wajib)
+supabase/migrations/   0001_init.sql (tabel, RLS, trigger audit), 0002_fixes.sql (perbaikan), 0003_admin_reports.sql (admin boleh isi laporan), 0004_sesuai_excel.sql (field & laporan sesuai Excel Ruang Jeumpa)
 supabase/seed_admin.sql  membuat akun Kepala Ruangan pertama
 src/app/api/admin/users  route server pembuat akun (memakai service role key)
 ```
@@ -64,8 +64,8 @@ Aplikasi punya dua mode yang dipilih lewat `.env.local`:
 
 ### Langkah (sekali saja)
 1. **Buat tabel.** Supabase Dashboard -> SQL Editor, jalankan **berurutan**:
-   `supabase/migrations/0001_init.sql`, lalu `supabase/migrations/0002_fixes.sql`.
-   (0002 wajib: tanpanya perawat tidak bisa memulangkan pasien.)
+   `0001_init.sql`, `0002_fixes.sql`, `0003_admin_reports.sql`, lalu `0004_sesuai_excel.sql` (semuanya di `supabase/migrations/`).
+   (0002 wajib: tanpanya perawat tidak bisa memulangkan pasien. 0003 wajib agar kepala ruangan dapat mengisi laporan. 0004 wajib untuk field baru: alamat, jaminan, pindahan, masalah keperawatan, ketergantungan, jenis keluar, dan catatan per shift.)
 2. **Buat akun Kepala Ruangan pertama.** Authentication -> Users -> *Add user* -> *Create new user*,
    isi email + password dan **centang "Auto Confirm User"**. Lalu buka `supabase/seed_admin.sql`,
    ganti email di dalamnya, dan jalankan di SQL Editor.
@@ -89,6 +89,8 @@ Aplikasi punya dua mode yang dipilih lewat `.env.local`:
 | "Tabel belum ada di database" | SQL belum dijalankan | Langkah 1 |
 | "SUPABASE_SERVICE_ROLE_KEY belum diisi" saat Tambah Akun | Key rahasia belum ada | Isi di `.env.local`, restart |
 | Perawat gagal memulangkan pasien | `0002_fixes.sql` belum dijalankan | Jalankan 0002 |
+| Simpan pasien/laporan gagal (kolom tidak ditemukan / not-null) | `0004_sesuai_excel.sql` belum dijalankan | Jalankan 0004 |
+| Kepala ruangan gagal menyimpan laporan ("tidak memiliki wewenang") | `0003_admin_reports.sql` belum dijalankan | Jalankan 0003 |
 
 ### Cara kerja keamanan
 - Hak akses ditegakkan di **database** (Row Level Security), bukan hanya di tampilan.
@@ -96,4 +98,3 @@ Aplikasi punya dua mode yang dipilih lewat `.env.local`:
 - Pasien tidak dapat dihapus, dan pasien yang sudah keluar tidak dapat diubah lagi.
 - Laporan hanya dapat diisi untuk pasien yang masih dirawat, pada hari ini atau kemarin (zona waktu WIB).
 - `SUPABASE_SERVICE_ROLE_KEY` hanya dipakai di `src/app/api/admin/users/route.ts` (server).
-# SIRUANG

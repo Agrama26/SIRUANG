@@ -18,10 +18,12 @@ import {
 } from "@/lib/supabase/mappers";
 import { diffObjects } from "@/lib/audit";
 import { canManagePatient, canWriteReport } from "@/lib/permissions";
+import type { DischargeInput } from "@/lib/validations/discharge";
 import type { PatientInput } from "@/lib/validations/patient";
 import type { ReportInput } from "@/lib/validations/report";
 import type { UserInput } from "@/lib/validations/user";
-import { combineDate, isoToDateStr } from "@/lib/utils";
+import { inputToRec, nullIfBlank, PATIENT_COLUMN, PATIENT_KEYS, patientToRec, type Rec } from "@/lib/patient-fields";
+import { combineDate } from "@/lib/utils";
 
 /**
  * Penyedia data MODE SUPABASE.
@@ -38,7 +40,6 @@ interface Snapshot {
 }
 
 const EMPTY: Snapshot = { users: [], patients: [], reports: [], auditLogs: [] };
-type Rec = Record<string, string | number | boolean>;
 type Client = ReturnType<typeof createClient>;
 
 const PAGE = 1000;
@@ -46,31 +47,7 @@ const REFRESH_MS = 60_000;
 
 const NOT_ALLOWED = "Anda tidak memiliki wewenang untuk tindakan ini, atau data sudah berubah. Muat ulang halaman.";
 
-const PATIENT_KEYS = [
-  "noRekamMedis",
-  "nama",
-  "jenisKelamin",
-  "umur",
-  "tanggalMasuk",
-  "diagnosis",
-  "dokter",
-  "kamar",
-  "status",
-  "perawatPJId",
-];
-const PATIENT_COLUMN: Record<string, string> = {
-  noRekamMedis: "no_rekam_medis",
-  nama: "nama",
-  jenisKelamin: "jenis_kelamin",
-  umur: "umur",
-  tanggalMasuk: "tanggal_masuk",
-  diagnosis: "diagnosis",
-  dokter: "dokter",
-  kamar: "kamar",
-  status: "status",
-  perawatPJId: "perawat_pj_id",
-};
-const REPORT_KEYS = ["kondisi", "keluhan", "tindakan", "perkembangan", "catatan"];
+const REPORT_KEYS = ["catatan"];
 
 /** Ambil seluruh baris tabel (PostgREST membatasi 1000 baris per permintaan). */
 async function fetchAll<T>(sb: Client, table: string, orderBy: string, ascending: boolean): Promise<T[]> {
@@ -238,12 +215,17 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
         .insert({
           no_rekam_medis: input.noRekamMedis.trim(),
           nama: input.nama.trim(),
-          jenis_kelamin: input.jenisKelamin,
           umur: input.umur,
-          tanggal_masuk: combineDate(input.tanggalMasuk),
-          diagnosis: input.diagnosis.trim(),
+          desa: nullIfBlank(input.desa?.trim()),
+          kecamatan: nullIfBlank(input.kecamatan?.trim()),
+          kabupaten: nullIfBlank(input.kabupaten?.trim()),
           dokter: input.dokter.trim(),
-          kamar: input.kamar.trim(),
+          jaminan: nullIfBlank(input.jaminan?.trim()),
+          tanggal_masuk: combineDate(input.tanggalMasuk),
+          pindahan_dari: nullIfBlank(input.pindahanDari?.trim()),
+          tanggal_pindah: input.pindahanDari?.trim() ? nullIfBlank(input.tanggalPindah) : null,
+          masalah_keperawatan: nullIfBlank(input.masalahKeperawatan),
+          ketergantungan: nullIfBlank(input.ketergantungan),
           status: input.status === "sudah_keluar" ? "dirawat" : input.status,
           perawat_pj_id: actor.role === "perawat" ? actor.id : input.perawatPJId || null,
         })
@@ -265,27 +247,9 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
         throw new Error("Anda tidak memiliki wewenang mengubah data pasien ini.");
       }
 
-      const before: Rec = {
-        noRekamMedis: patient.noRekamMedis,
-        nama: patient.nama,
-        jenisKelamin: patient.jenisKelamin,
-        umur: patient.umur,
-        tanggalMasuk: isoToDateStr(patient.tanggalMasuk),
-        diagnosis: patient.diagnosis,
-        dokter: patient.dokter,
-        kamar: patient.kamar,
-        status: patient.status,
-        perawatPJId: patient.perawatPJId ?? "",
-      };
+      const before: Rec = patientToRec(patient);
       const after: Rec = {
-        noRekamMedis: input.noRekamMedis.trim(),
-        nama: input.nama.trim(),
-        jenisKelamin: input.jenisKelamin,
-        umur: input.umur,
-        tanggalMasuk: input.tanggalMasuk,
-        diagnosis: input.diagnosis.trim(),
-        dokter: input.dokter.trim(),
-        kamar: input.kamar.trim(),
+        ...inputToRec(input),
         status: input.status === "sudah_keluar" ? patient.status : input.status,
         perawatPJId: actor.role === "admin" ? (input.perawatPJId ?? "") : (patient.perawatPJId ?? ""),
       };
@@ -298,12 +262,12 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
         const column = PATIENT_COLUMN[c.field];
         if (c.field === "tanggalMasuk") {
           patch[column] = combineDate(after.tanggalMasuk as string, parseISO(patient.tanggalMasuk));
-        } else if (c.field === "perawatPJId") {
-          patch[column] = (after.perawatPJId as string) || null;
         } else {
-          patch[column] = after[c.field];
+          patch[column] = nullIfBlank(after[c.field]);
         }
       }
+      // Ruang asal dikosongkan → tanggal pindah ikut dikosongkan.
+      if (after.pindahanDari === "" && patient.tanggalPindah) patch[PATIENT_COLUMN.tanggalPindah] = null;
 
       const { data, error } = await supabase.from("patients").update(patch).eq("id", id).select();
       if (error) throw dbError(error, "patients");
@@ -314,9 +278,9 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
     [supabase, loadData]
   );
 
-  /** Discharge: data TIDAK dihapus, hanya status + tanggal keluar. */
+  /** Discharge: data TIDAK dihapus, hanya status + tanggal + keterangan keluar. */
   const dischargePatient = useCallback(
-    async (id: string): Promise<void> => {
+    async (id: string, input: DischargeInput): Promise<void> => {
       const actor = requireMe();
       const patient = dbRef.current.patients.find((p) => p.id === id);
       if (!patient) throw new Error("Data pasien tidak ditemukan.");
@@ -325,7 +289,12 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       }
       const { data, error } = await supabase
         .from("patients")
-        .update({ status: "sudah_keluar", tanggal_keluar: new Date().toISOString() })
+        .update({
+          status: "sudah_keluar",
+          tanggal_keluar: combineDate(input.tanggalKeluar),
+          jenis_keluar: input.jenisKeluar,
+          tujuan_pindah: input.jenisKeluar === "dipindahkan" ? (input.tujuanPindah?.trim() ?? null) : null,
+        })
         .eq("id", id)
         .neq("status", "sudah_keluar")
         .select();
@@ -348,19 +317,13 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       if (!canWriteReport(actor, patient, input.tanggal, existing)) {
         throw new Error("Anda tidak dapat mengisi atau mengubah laporan ini.");
       }
-      const values = {
-        kondisi: input.kondisi.trim(),
-        keluhan: input.keluhan.trim(),
-        tindakan: input.tindakan.trim(),
-        perkembangan: input.perkembangan.trim(),
-        catatan: input.catatan?.trim() || undefined,
-      };
+      const values = { catatan: input.catatan.trim() };
 
       if (existing) {
         const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, REPORT_KEYS);
         if (changes.length === 0) return existing;
         const patch: Record<string, unknown> = {};
-        for (const c of changes) patch[c.field] = c.field === "catatan" ? (values.catatan ?? null) : values[c.field as keyof typeof values];
+        for (const c of changes) patch[c.field] = values[c.field as keyof typeof values];
         const { data, error } = await supabase.from("reports").update(patch).eq("id", existing.id).select();
         if (error) throw dbError(error, "reports");
         if (!data || data.length === 0) throw new Error(NOT_ALLOWED);
@@ -374,11 +337,7 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
           patient_id: patient.id,
           tanggal: input.tanggal,
           shift: input.shift,
-          kondisi: values.kondisi,
-          keluhan: values.keluhan,
-          tindakan: values.tindakan,
-          perkembangan: values.perkembangan,
-          catatan: values.catatan ?? null,
+          catatan: values.catatan,
           perawat_id: actor.id,
         })
         .select()

@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { History, Search, SearchX } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import type { Patient } from "@/types";
+import { MASALAH_SINGKAT } from "@/lib/constants";
 import { formatTanggal, isoToDateStr, lamaRawat } from "@/lib/utils";
+import { keteranganKeluar } from "@/lib/ward";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -45,9 +47,11 @@ export function HistoryList() {
   const columns: Column<Patient>[] = [
     { key: "rm", header: "No. RM", cell: (p) => <span className="whitespace-nowrap font-mono text-xs">{p.noRekamMedis}</span> },
     { key: "nama", header: "Pasien", cell: (p) => <span className="font-medium">{p.nama}</span> },
-    { key: "diagnosis", header: "Diagnosis terakhir", cell: (p) => p.diagnosis, className: "max-w-[14rem]" },
+    { key: "dpjp", header: "DPJP", cell: (p) => p.dokter, className: "hidden md:table-cell" },
+    { key: "ket", header: "Keterangan keluar", cell: (p) => <span className="whitespace-nowrap">{keteranganKeluar(p)}</span> },
     { key: "masuk", header: "Masuk", cell: (p) => <span className="whitespace-nowrap">{formatTanggal(p.tanggalMasuk)}</span> },
     { key: "keluar", header: "Keluar", cell: (p) => <span className="whitespace-nowrap">{p.tanggalKeluar ? formatTanggal(p.tanggalKeluar) : "—"}</span> },
+    { key: "masalah", header: "Masalah keperawatan", cell: (p) => (p.masalahKeperawatan ? MASALAH_SINGKAT[p.masalahKeperawatan] : "—"), className: "hidden xl:table-cell" },
     { key: "lama", header: "Lama rawat", cell: (p) => `${lamaRawat(p.tanggalMasuk, p.tanggalKeluar)} hari`, className: "hidden lg:table-cell" },
     { key: "laporan", header: "Laporan", cell: (p) => reportCount(p.id), className: "hidden lg:table-cell" },
   ];
@@ -109,7 +113,7 @@ export function HistoryList() {
                   </div>
                   <StatusBadge status={p.status} />
                 </div>
-                <p className="text-sm">{p.diagnosis}</p>
+                <p className="text-sm">{keteranganKeluar(p)} · DPJP {p.dokter}</p>
                 <p className="text-xs text-ink-muted">
                   {formatTanggal(p.tanggalMasuk)} → {p.tanggalKeluar ? formatTanggal(p.tanggalKeluar) : "—"} ·{" "}
                   {lamaRawat(p.tanggalMasuk, p.tanggalKeluar)} hari · {reportCount(p.id)} laporan

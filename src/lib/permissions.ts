@@ -1,5 +1,5 @@
 import type { DailyReport, Patient, User } from "@/types";
-import { addDaysStr, todayStr } from "./utils";
+import { addDaysStr, isoToDateStr, todayStr } from "./utils";
 
 export const isAdmin = (user: User | null | undefined) => user?.role === "admin";
 
@@ -15,6 +15,10 @@ export function isReportDateEditable(date: string): boolean {
   return date === today || date === addDaysStr(today, -1);
 }
 
+/**
+ * Perawat dan kepala ruangan sama-sama dapat mengisi laporan shift.
+ * Laporan yang sudah ada hanya dapat diubah penulisnya (admin tidak menimpa laporan perawat).
+ */
 export function canWriteReport(
   user: User | null | undefined,
   patient: Patient,
@@ -22,7 +26,8 @@ export function canWriteReport(
   report?: DailyReport
 ): boolean {
   if (!user || !user.aktif) return false;
-  if (patient.status === "sudah_keluar") return false;
+  // Pasien yang sudah keluar masih dapat dilaporkan sampai hari ia keluar (catatan shift pada hari keluar).
+  if (patient.status === "sudah_keluar" && !(patient.tanggalKeluar && isoToDateStr(patient.tanggalKeluar) >= date)) return false;
   if (!isReportDateEditable(date)) return false;
   return !report || report.perawatId === user.id;
 }

@@ -16,32 +16,22 @@ import { buildSeed } from "@/data/dummy";
 import { DEMO_PASSWORD } from "@/lib/constants";
 import { aksiUntukField, buildLog, diffObjects, FIELD_LABEL, formatNilai } from "@/lib/audit";
 import { canManagePatient, canWriteReport } from "@/lib/permissions";
+import type { DischargeInput } from "@/lib/validations/discharge";
 import type { PatientInput } from "@/lib/validations/patient";
 import type { ReportInput } from "@/lib/validations/report";
 import type { UserInput } from "@/lib/validations/user";
-import { combineDate, isoToDateStr, uid } from "@/lib/utils";
+import { inputToRec, PATIENT_KEYS, patientToRec, recToFields, type Rec } from "@/lib/patient-fields";
+import { keteranganKeluar } from "@/lib/ward";
+import { combineDate, uid } from "@/lib/utils";
 
 const DB_KEY = "siruang:db:v1";
 const SESSION_KEY = "siruang:session:v1";
 const EMPTY_DB: DB = { users: [], patients: [], reports: [], auditLogs: [], passwords: {} };
 
-type Rec = Record<string, string | number | boolean>;
 /* Penyedia data MODE DUMMY: seluruh data disimpan di localStorage browser (tanpa backend). */
 
 
-const PATIENT_KEYS = [
-  "noRekamMedis",
-  "nama",
-  "jenisKelamin",
-  "umur",
-  "tanggalMasuk",
-  "diagnosis",
-  "dokter",
-  "kamar",
-  "status",
-  "perawatPJId",
-];
-const REPORT_KEYS = ["kondisi", "keluhan", "tindakan", "perkembangan", "catatan"];
+const REPORT_KEYS = ["catatan"];
 
 export function DummyDataProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(EMPTY_DB);
@@ -137,16 +127,11 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
       const cur = dbRef.current;
       const now = new Date().toISOString();
       const pj = actor.role === "perawat" ? actor.id : input.perawatPJId || undefined;
+      const rec = inputToRec(input);
       const patient: Patient = {
         id: uid("p"),
-        noRekamMedis: input.noRekamMedis.trim(),
-        nama: input.nama.trim(),
-        jenisKelamin: input.jenisKelamin,
-        umur: input.umur,
+        ...recToFields(rec),
         tanggalMasuk: combineDate(input.tanggalMasuk),
-        diagnosis: input.diagnosis.trim(),
-        dokter: input.dokter.trim(),
-        kamar: input.kamar.trim(),
         status: input.status === "sudah_keluar" ? "dirawat" : input.status,
         perawatPJId: pj,
         createdBy: actor.id,
@@ -160,7 +145,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         patientNama: patient.nama,
         field: "Data pasien",
         before: "—",
-        after: `${patient.diagnosis} · ${patient.kamar}`,
+        after: `${patient.noRekamMedis} · DPJP ${patient.dokter}`,
         deskripsi: `menambahkan pasien baru: ${patient.nama}`,
         waktu: now,
       });
@@ -180,27 +165,9 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         throw new Error("Anda tidak memiliki wewenang mengubah data pasien ini.");
       }
 
-      const before: Rec = {
-        noRekamMedis: patient.noRekamMedis,
-        nama: patient.nama,
-        jenisKelamin: patient.jenisKelamin,
-        umur: patient.umur,
-        tanggalMasuk: isoToDateStr(patient.tanggalMasuk),
-        diagnosis: patient.diagnosis,
-        dokter: patient.dokter,
-        kamar: patient.kamar,
-        status: patient.status,
-        perawatPJId: patient.perawatPJId ?? "",
-      };
+      const before: Rec = patientToRec(patient);
       const after: Rec = {
-        noRekamMedis: input.noRekamMedis.trim(),
-        nama: input.nama.trim(),
-        jenisKelamin: input.jenisKelamin,
-        umur: input.umur,
-        tanggalMasuk: input.tanggalMasuk,
-        diagnosis: input.diagnosis.trim(),
-        dokter: input.dokter.trim(),
-        kamar: input.kamar.trim(),
+        ...inputToRec(input),
         status: input.status === "sudah_keluar" ? patient.status : input.status,
         perawatPJId: actor.role === "admin" ? (input.perawatPJId ?? "") : (patient.perawatPJId ?? ""),
       };
@@ -211,17 +178,11 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
       const now = new Date().toISOString();
       const updated: Patient = {
         ...patient,
-        noRekamMedis: after.noRekamMedis as string,
-        nama: after.nama as string,
-        jenisKelamin: after.jenisKelamin as Patient["jenisKelamin"],
-        umur: after.umur as number,
+        ...recToFields(after),
         tanggalMasuk:
           after.tanggalMasuk === before.tanggalMasuk
             ? patient.tanggalMasuk
             : combineDate(after.tanggalMasuk as string, parseISO(patient.tanggalMasuk)),
-        diagnosis: after.diagnosis as string,
-        dokter: after.dokter as string,
-        kamar: after.kamar as string,
         status: after.status as Patient["status"],
         perawatPJId: (after.perawatPJId as string) || undefined,
         updatedBy: actor.id,
@@ -257,9 +218,9 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
     [commit, getActor]
   );
 
-  /** Discharge: data TIDAK dihapus, hanya status + tanggal keluar. */
+  /** Discharge: data TIDAK dihapus, hanya status + tanggal + keterangan keluar. */
   const dischargePatient = useCallback(
-    (id: string) => {
+    (id: string, input: DischargeInput) => {
       const actor = getActor();
       const cur = dbRef.current;
       const patient = cur.patients.find((p) => p.id === id);
@@ -271,7 +232,9 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
       const updated: Patient = {
         ...patient,
         status: "sudah_keluar",
-        tanggalKeluar: now,
+        tanggalKeluar: combineDate(input.tanggalKeluar),
+        jenisKeluar: input.jenisKeluar,
+        tujuanPindah: input.jenisKeluar === "dipindahkan" ? input.tujuanPindah?.trim() || undefined : undefined,
         updatedBy: actor.id,
         updatedAt: now,
       };
@@ -284,7 +247,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         field: "Status",
         before: formatNilai("status", patient.status),
         after: formatNilai("status", "sudah_keluar"),
-        deskripsi: `memulangkan pasien ${patient.nama}`,
+        deskripsi: `memulangkan pasien ${patient.nama} (${keteranganKeluar(updated).toLowerCase()})`,
         waktu: now,
       });
       commit({
@@ -310,13 +273,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         throw new Error("Anda tidak dapat mengisi atau mengubah laporan ini.");
       }
       const now = new Date().toISOString();
-      const values = {
-        kondisi: input.kondisi.trim(),
-        keluhan: input.keluhan.trim(),
-        tindakan: input.tindakan.trim(),
-        perkembangan: input.perkembangan.trim(),
-        catatan: input.catatan?.trim() || undefined,
-      };
+      const values = { catatan: input.catatan.trim() };
 
       if (existing) {
         const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, REPORT_KEYS);
@@ -361,7 +318,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         patientNama: patient.nama,
         field: `Laporan shift ${input.shift}`,
         before: "—",
-        after: values.kondisi,
+        after: values.catatan,
         deskripsi: `menambahkan laporan shift ${input.shift} pasien ${patient.nama}`,
         waktu: now,
       });

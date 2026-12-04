@@ -1,33 +1,17 @@
 "use client";
 
+import { Copy } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { DailyReport, Patient, Shift } from "@/types";
 import { useData } from "@/context/DataContext";
 import { errMessage, useToast } from "@/context/ToastContext";
 import { reportSchema, type ReportInput } from "@/lib/validations/report";
-import { KONDISI_CEPAT, PERKEMBANGAN_CEPAT, SHIFT_LABEL } from "@/lib/constants";
+import { SHIFT_LABEL } from "@/lib/constants";
 import { formatTanggalPanjang, sleep } from "@/lib/utils";
 import { Drawer } from "@/components/ui/Drawer";
 import { Button } from "@/components/ui/Button";
 import { Field, Textarea } from "@/components/ui/FormField";
-
-function QuickPicks({ options, onPick }: { options: string[]; onPick: (v: string) => void }) {
-  return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
-      {options.map((o) => (
-        <button
-          key={o}
-          type="button"
-          onClick={() => onPick(o)}
-          className="min-h-[32px] rounded-full border border-line px-3 text-xs text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
-        >
-          {o}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 interface Props {
   open: boolean;
@@ -37,16 +21,18 @@ interface Props {
   shift: Shift;
   /** Laporan yang sudah ada untuk pasien + tanggal + shift ini (mode edit). */
   report?: DailyReport;
+  /** Catatan shift sebelumnya, untuk disalin (catatan rawatan sering berlanjut antar shift). */
+  previous?: { label: string; catatan: string };
 }
 
-/** Form laporan cepat. Satu laporan per pasien, tanggal, dan shift. */
+/** Form laporan rawatan: satu catatan bebas per pasien, tanggal, dan shift. */
 export function ReportForm(props: Props) {
   // Dipasang hanya saat terbuka: nilai awal selalu segar dan tidak ada sisa laporan pasien lain.
   if (!props.open || !props.patient) return null;
   return <ReportFormInner {...props} patient={props.patient} />;
 }
 
-function ReportFormInner({ onClose, patient, tanggal, shift, report }: Props & { patient: Patient }) {
+function ReportFormInner({ onClose, patient, tanggal, shift, report, previous }: Props & { patient: Patient }) {
   const { saveReport } = useData();
   const toast = useToast();
 
@@ -54,23 +40,14 @@ function ReportFormInner({ onClose, patient, tanggal, shift, report }: Props & {
     register,
     handleSubmit,
     setValue,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<ReportInput>({
     resolver: zodResolver(reportSchema),
-    defaultValues: {
-      patientId: patient.id,
-      tanggal,
-      shift,
-      kondisi: report?.kondisi ?? "",
-      keluhan: report?.keluhan ?? "",
-      tindakan: report?.tindakan ?? "",
-      perkembangan: report?.perkembangan ?? "",
-      catatan: report?.catatan ?? "",
-    },
+    defaultValues: { patientId: patient.id, tanggal, shift, catatan: report?.catatan ?? "" },
   });
 
-  const pick = (field: "kondisi" | "perkembangan") => (v: string) =>
-    setValue(field, v, { shouldValidate: true, shouldDirty: true });
+  const kosong = (watch("catatan") ?? "").trim() === "";
 
   const onSubmit = async (values: ReportInput) => {
     await sleep(300);
@@ -89,7 +66,7 @@ function ReportFormInner({ onClose, patient, tanggal, shift, report }: Props & {
     <Drawer
       open
       onClose={onClose}
-      title={report ? "Ubah Laporan" : "Isi Laporan"}
+      title={report ? "Ubah Laporan Rawatan" : "Isi Laporan Rawatan"}
       description={`${patient.nama} · ${SHIFT_LABEL[shift]} · ${formatTanggalPanjang(tanggal)}`}
       footer={
         <>
@@ -107,25 +84,24 @@ function ReportFormInner({ onClose, patient, tanggal, shift, report }: Props & {
         <input type="hidden" {...register("tanggal")} />
         <input type="hidden" {...register("shift")} />
 
-        <Field label="Kondisi pasien" required error={errors.kondisi?.message} extra={<QuickPicks options={KONDISI_CEPAT} onPick={pick("kondisi")} />}>
-          <Textarea rows={2} placeholder="Contoh: Tenang, kooperatif" {...register("kondisi")} />
-        </Field>
-        <Field label="Keluhan pasien" required error={errors.keluhan?.message}>
-          <Textarea rows={2} placeholder="Keluhan yang disampaikan atau terlihat selama shift" {...register("keluhan")} />
-        </Field>
-        <Field label="Tindakan / perawatan yang dilakukan" required error={errors.tindakan?.message}>
-          <Textarea rows={3} {...register("tindakan")} />
-        </Field>
         <Field
-          label="Perkembangan kondisi"
+          label="Catatan rawatan"
           required
-          error={errors.perkembangan?.message}
-          extra={<QuickPicks options={PERKEMBANGAN_CEPAT} onPick={pick("perkembangan")} />}
+          error={errors.catatan?.message}
+          hint="Tulis kondisi, tindakan, terapi, atau pesan untuk shift berikutnya."
+          extra={
+            previous && kosong ? (
+              <button
+                type="button"
+                onClick={() => setValue("catatan", previous.catatan, { shouldValidate: true, shouldDirty: true })}
+                className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-line px-3 text-xs font-medium text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden /> Salin dari {previous.label}
+              </button>
+            ) : undefined
+          }
         >
-          <Textarea rows={2} {...register("perkembangan")} />
-        </Field>
-        <Field label="Catatan tambahan" hint="Opsional" error={errors.catatan?.message}>
-          <Textarea rows={2} {...register("catatan")} />
+          <Textarea rows={8} placeholder="Contoh: Inj. Haloperidol 1 amp K/P IM jika TD > 100/60 mmHg" {...register("catatan")} />
         </Field>
       </form>
     </Drawer>

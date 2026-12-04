@@ -1,5 +1,5 @@
 import type { AuditAction, AuditEntity, AuditLog, User } from "@/types";
-import { ROLE_LABEL, STATUS_LABEL } from "./constants";
+import { KETERGANTUNGAN_LABEL, MASALAH_LABEL, ROLE_LABEL, STATUS_LABEL } from "./constants";
 import { formatTanggal, uid } from "./utils";
 
 /**
@@ -10,19 +10,20 @@ import { formatTanggal, uid } from "./utils";
 export const FIELD_LABEL: Record<string, string> = {
   noRekamMedis: "No. Rekam Medis",
   nama: "Nama",
-  jenisKelamin: "Jenis Kelamin",
   umur: "Umur",
+  desa: "Desa",
+  kecamatan: "Kecamatan",
+  kabupaten: "Kabupaten / Kota",
+  dokter: "DPJP",
+  jaminan: "Jaminan",
   tanggalMasuk: "Tanggal Masuk",
+  pindahanDari: "Pindahan Dari",
+  tanggalPindah: "Tanggal Pindah",
   tanggalKeluar: "Tanggal Keluar",
-  diagnosis: "Diagnosis",
-  dokter: "Dokter Penanggung Jawab",
-  kamar: "Kamar / Tempat Tidur",
+  masalahKeperawatan: "Masalah Keperawatan",
+  ketergantungan: "Tingkat Ketergantungan",
   status: "Status",
   perawatPJId: "Perawat Penanggung Jawab",
-  kondisi: "Kondisi",
-  keluhan: "Keluhan",
-  tindakan: "Tindakan",
-  perkembangan: "Perkembangan",
   catatan: "Catatan",
   role: "Role",
   aktif: "Status Akun",
@@ -34,9 +35,12 @@ export function formatNilai(field: string, value: unknown): string {
   switch (field) {
     case "status":
       return STATUS_LABEL[value as keyof typeof STATUS_LABEL] ?? String(value);
-    case "jenisKelamin":
-      return value === "L" ? "Laki-laki" : value === "P" ? "Perempuan" : String(value);
+    case "masalahKeperawatan":
+      return MASALAH_LABEL[value as keyof typeof MASALAH_LABEL] ?? String(value);
+    case "ketergantungan":
+      return KETERGANTUNGAN_LABEL[value as keyof typeof KETERGANTUNGAN_LABEL] ?? String(value);
     case "tanggalMasuk":
+    case "tanggalPindah":
     case "tanggalKeluar":
       return formatTanggal(String(value));
     case "aktif":
@@ -66,8 +70,8 @@ export function diffObjects(
     .map((k) => ({ field: k, before: before[k], after: after[k] }));
 }
 
-/** Data klinis (diagnosis, status) dicatat sebagai "update"; data administratif sebagai "edit". */
-const KLINIS = new Set(["diagnosis", "status"]);
+/** Data klinis (masalah keperawatan, ketergantungan, status) dicatat sebagai "update"; data administratif sebagai "edit". */
+const KLINIS = new Set(["masalahKeperawatan", "ketergantungan", "status"]);
 export function aksiUntukField(field: string): AuditAction {
   return KLINIS.has(field) ? "update" : "edit";
 }

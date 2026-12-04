@@ -6,7 +6,9 @@ import { ArrowLeft, ClipboardList, History, LogOut, Pencil, UserX } from "lucide
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { canManagePatient } from "@/lib/permissions";
-import { cn, formatTanggal, formatTanggalWaktu, lamaRawat } from "@/lib/utils";
+import { KETERGANTUNGAN_LABEL, MASALAH_LABEL } from "@/lib/constants";
+import { dasDates, endDate, keteranganKeluar, startDate } from "@/lib/ward";
+import { cn, formatTanggal, formatTanggalWaktu, lamaRawat, todayStr } from "@/lib/utils";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { StatusBadge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -16,6 +18,8 @@ import { PatientForm } from "./PatientForm";
 import { DischargeDialog } from "./DischargeDialog";
 
 type Tab = "laporan" | "perubahan";
+
+const differenceHari = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00`) - Date.parse(`${from}T00:00:00`)) / 86_400_000);
 
 export function PatientDetail({ patientId, backHref }: { patientId: string; backHref: string }) {
   const { user } = useAuth();
@@ -48,17 +52,28 @@ export function PatientDetail({ patientId, backHref }: { patientId: string; back
   const pj = nameOf(patient.perawatPJId);
   const outpatient = patient.status === "sudah_keluar";
 
+  const alamat = [patient.desa, patient.kecamatan, patient.kabupaten].filter(Boolean).join(", ");
+  const das = dasDates(patient);
+  const hariIni = todayStr();
+  const lamaRuang = Math.max(1, differenceHari(startDate(patient), endDate(patient) ?? hariIni) + (outpatient ? 0 : 1));
+
   const info: [string, string][] = [
     ["No. Rekam Medis", patient.noRekamMedis],
-    ["Jenis kelamin / umur", `${patient.jenisKelamin === "L" ? "Laki-laki" : "Perempuan"}, ${patient.umur} tahun`],
-    ["Diagnosis", patient.diagnosis],
-    ["Dokter penanggung jawab", patient.dokter],
-    ["Kamar / tempat tidur", patient.kamar],
+    ["Umur", `${patient.umur} tahun`],
+    ["Alamat", alamat || "—"],
+    ["DPJP", patient.dokter],
+    ["Jaminan", patient.jaminan || "—"],
+    ["Masalah keperawatan", patient.masalahKeperawatan ? MASALAH_LABEL[patient.masalahKeperawatan] : "Belum diisi"],
+    ["Tingkat ketergantungan", patient.ketergantungan ? KETERGANTUNGAN_LABEL[patient.ketergantungan] : "Belum diisi"],
     ["Perawat penanggung jawab", pj ?? "Belum ditentukan"],
-    ["Tanggal masuk", formatTanggal(patient.tanggalMasuk)],
-    [outpatient ? "Tanggal keluar" : "Lama dirawat", outpatient && patient.tanggalKeluar ? formatTanggal(patient.tanggalKeluar) : `${lamaRawat(patient.tanggalMasuk)} hari`],
+    ["Tanggal masuk RSJ", formatTanggal(patient.tanggalMasuk)],
+    ["Pindahan dari", patient.pindahanDari ? `${patient.pindahanDari}${patient.tanggalPindah ? ` (${formatTanggal(patient.tanggalPindah)})` : ""}` : "Langsung masuk ruangan ini"],
+    ["Lama dirawat di RSJ", `${lamaRawat(patient.tanggalMasuk, patient.tanggalKeluar)} hari`],
+    ["Hari rawat di ruangan ini", `${lamaRuang} hari`],
   ];
-  if (outpatient) info.push(["Lama dirawat", `${lamaRawat(patient.tanggalMasuk, patient.tanggalKeluar)} hari`]);
+  if (outpatient && patient.tanggalKeluar) {
+    info.push(["Tanggal keluar", formatTanggal(patient.tanggalKeluar)], ["Keterangan keluar", keteranganKeluar(patient)]);
+  }
 
   return (
     <>
@@ -95,6 +110,24 @@ export function PatientDetail({ patientId, backHref }: { patientId: string; back
             </div>
           ))}
         </dl>
+
+        <div className="mt-5 border-t border-line pt-4">
+          <h2 className="text-xs font-medium uppercase tracking-wide text-ink-muted">Jadwal DAS</h2>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+            {das.map((d, i) => {
+              const lewat = d < hariIni;
+              const hariIniD = d === hariIni;
+              return (
+                <li key={d} className={cn("rounded-lg border px-3 py-2 text-sm", hariIniD ? "border-amber-300 bg-amber-50" : lewat ? "border-line bg-slate-50 text-ink-muted" : "border-line")}>
+                  <span className="block text-xs text-ink-muted">DAS {i + 1}</span>
+                  <span className="font-medium">{formatTanggal(d)}</span>
+                  {hariIniD && <span className="ml-2 text-xs font-medium text-amber-700">Hari ini</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-1.5 text-xs text-ink-muted">Dihitung dari tanggal masuk RSJ (hari ke-43, ke-104, dan ke-180).</p>
+        </div>
 
         <p className="mt-5 border-t border-line pt-3 text-xs text-ink-muted">
           Dicatat oleh {nameOf(patient.createdBy) ?? "—"} pada {formatTanggalWaktu(patient.createdAt)}

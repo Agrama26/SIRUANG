@@ -7,27 +7,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 
 export const SHIFT_ICON: Record<Shift, LucideIcon> = { pagi: Sun, siang: Sunset, malam: Moon };
 
-/** Isi laporan dalam bentuk daftar label-nilai (read-only). */
+/** Isi laporan: satu catatan bebas (read-only). */
 export function ReportBody({ report }: { report: DailyReport }) {
-  const rows: [string, string | undefined][] = [
-    ["Kondisi", report.kondisi],
-    ["Keluhan", report.keluhan],
-    ["Tindakan / perawatan", report.tindakan],
-    ["Perkembangan", report.perkembangan],
-    ["Catatan tambahan", report.catatan],
-  ];
-  return (
-    <dl className="space-y-2.5 text-sm">
-      {rows
-        .filter(([, v]) => v)
-        .map(([k, v]) => (
-          <div key={k}>
-            <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">{k}</dt>
-            <dd className="mt-0.5 whitespace-pre-line">{v}</dd>
-          </div>
-        ))}
-    </dl>
-  );
+  return <p className="whitespace-pre-line text-sm">{report.catatan}</p>;
 }
 
 export function ReportCard({ report, perawat }: { report: DailyReport; perawat?: string }) {
