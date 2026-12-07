@@ -3,7 +3,13 @@
 import { ArrowRight } from "lucide-react";
 import type { AuditLog } from "@/types";
 import { formatTanggal, formatWaktu } from "@/lib/utils";
-import { AksiBadge, RoleBadge } from "@/components/ui/Badge";
+import { kategoriAudit, KATEGORI_AUDIT_LABEL } from "@/lib/audit";
+
+/** Badge jenis aktivitas; "Ubah Kelompok" dibedakan dari edit data biasa. */
+function AktivitasBadge({ log }: { log: AuditLog }) {
+  return kategoriAudit(log) === "kelompok" ? <Badge tone="blue">{KATEGORI_AUDIT_LABEL.kelompok}</Badge> : <AksiBadge aksi={log.aksi} />;
+}
+import { AksiBadge, Badge, RoleBadge } from "@/components/ui/Badge";
 import { ResponsiveList, type Column } from "@/components/ui/ResponsiveList";
 
 function Change({ log }: { log: AuditLog }) {
@@ -49,7 +55,7 @@ export function AuditTable({ logs, showPatient = true }: { logs: AuditLog[]; sho
       header: "Aktivitas",
       cell: (l) => (
         <div className="space-y-1">
-          <AksiBadge aksi={l.aksi} />
+          <AktivitasBadge log={l} />
           <p className="max-w-[16rem] text-xs text-ink-muted">{l.deskripsi}</p>
         </div>
       ),
@@ -59,7 +65,7 @@ export function AuditTable({ logs, showPatient = true }: { logs: AuditLog[]; sho
           {
             key: "pasien",
             header: "Pasien",
-            cell: (l: AuditLog) => l.patientNama ?? <span className="text-ink-muted">—</span>,
+            cell: (l: AuditLog) => l.patientNama ?? <span className="text-ink-muted">{l.entitas === "operan" ? "Operan ruangan" : "—"}</span>,
           } satisfies Column<AuditLog>,
         ]
       : []),
@@ -74,7 +80,7 @@ export function AuditTable({ logs, showPatient = true }: { logs: AuditLog[]; sho
       mobileCard={(l) => (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <AksiBadge aksi={l.aksi} />
+            <AktivitasBadge log={l} />
             <span className="text-xs text-ink-muted">
               {formatTanggal(l.waktu)}, {formatWaktu(l.waktu)}
             </span>

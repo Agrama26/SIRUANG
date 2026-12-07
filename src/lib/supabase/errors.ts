@@ -6,7 +6,7 @@ interface DbErrorLike {
 const isNetwork = (m: string) => /failed to fetch|networkerror|load failed|fetch failed/i.test(m);
 
 /** Ubah galat Supabase/PostgREST menjadi pesan Indonesia yang bisa ditindaklanjuti pengguna. */
-export function friendlyError(e: DbErrorLike, context?: "patients" | "reports" | "profiles"): string {
+export function friendlyError(e: DbErrorLike, context?: "patients" | "reports" | "profiles" | "shift_notes"): string {
   const m = e.message ?? "";
   if (isNetwork(m)) {
     return "Tidak dapat terhubung ke Supabase. Periksa koneksi internet serta NEXT_PUBLIC_SUPABASE_URL di .env.local.";
@@ -16,10 +16,11 @@ export function friendlyError(e: DbErrorLike, context?: "patients" | "reports" |
     if (context === "reports") {
       return "Laporan untuk pasien, tanggal, dan shift ini sudah ada. Data sudah dimuat ulang, silakan ubah laporan yang ada.";
     }
+    if (context === "shift_notes") return "Catatan operan shift ini sudah ada. Data sudah dimuat ulang, silakan lengkapi catatan yang ada.";
     return "Data sudah ada.";
   }
   if (e.code === "42P01" || /relation .* does not exist|could not find the table/i.test(m)) {
-    return "Tabel belum ada di database. Jalankan supabase/migrations/0001_init.sql lalu 0002_fixes.sql di SQL Editor.";
+    return "Tabel belum ada di database. Jalankan seluruh file di supabase/migrations (0001 sampai 0005) secara berurutan di SQL Editor.";
   }
   if (e.code === "42501" || /row-level security|permission denied/i.test(m)) {
     return "Anda tidak memiliki wewenang untuk tindakan ini.";
@@ -29,7 +30,7 @@ export function friendlyError(e: DbErrorLike, context?: "patients" | "reports" |
   return m || "Terjadi kesalahan pada database.";
 }
 
-export function dbError(e: DbErrorLike, context?: "patients" | "reports" | "profiles"): Error {
+export function dbError(e: DbErrorLike, context?: "patients" | "reports" | "profiles" | "shift_notes"): Error {
   return new Error(friendlyError(e, context));
 }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseISO } from "date-fns";
-import type { AuditLog, DailyReport, Patient, Role, User } from "@/types";
+import type { AuditLog, DailyReport, Patient, Role, ShiftNote, User } from "@/types";
 import { DataContext, type DataContextValue, type LoginResult } from "./data-context";
 import { createClient } from "@/lib/supabase/client";
 import { authErrorMessage, dbError, friendlyError } from "@/lib/supabase/errors";
@@ -11,18 +11,20 @@ import {
   mapPatient,
   mapProfile,
   mapReport,
+  mapShiftNote,
   type AuditRow,
   type PatientRow,
   type ProfileRow,
   type ReportRow,
+  type ShiftNoteRow,
 } from "@/lib/supabase/mappers";
 import { diffObjects } from "@/lib/audit";
-import { canManagePatient, canWriteReport } from "@/lib/permissions";
+import { canManagePatient, canWriteReport, canWriteShiftNote } from "@/lib/permissions";
 import type { DischargeInput } from "@/lib/validations/discharge";
 import type { PatientInput } from "@/lib/validations/patient";
-import type { ReportInput } from "@/lib/validations/report";
+import { REPORT_COLUMN, REPORT_KEYS, reportValues, type ReportInput, type ShiftNoteInput } from "@/lib/validations/report";
 import type { UserInput } from "@/lib/validations/user";
-import { inputToRec, nullIfBlank, PATIENT_COLUMN, PATIENT_KEYS, patientToRec, type Rec } from "@/lib/patient-fields";
+import { inputToRec, nullIfBlank, PATIENT_COLUMN, PATIENT_KEYS, patientToRec, recToColumn, splitMasalah, type Rec } from "@/lib/patient-fields";
 import { combineDate } from "@/lib/utils";
 
 /**
@@ -36,10 +38,11 @@ interface Snapshot {
   users: User[];
   patients: Patient[];
   reports: DailyReport[];
+  shiftNotes: ShiftNote[];
   auditLogs: AuditLog[];
 }
 
-const EMPTY: Snapshot = { users: [], patients: [], reports: [], auditLogs: [] };
+const EMPTY: Snapshot = { users: [], patients: [], reports: [], shiftNotes: [], auditLogs: [] };
 type Client = ReturnType<typeof createClient>;
 
 const PAGE = 1000;
@@ -47,7 +50,6 @@ const REFRESH_MS = 60_000;
 
 const NOT_ALLOWED = "Anda tidak memiliki wewenang untuk tindakan ini, atau data sudah berubah. Muat ulang halaman.";
 
-const REPORT_KEYS = ["catatan"];
 
 /** Ambil seluruh baris tabel (PostgREST membatasi 1000 baris per permintaan). */
 async function fetchAll<T>(sb: Client, table: string, orderBy: string, ascending: boolean): Promise<T[]> {
@@ -92,10 +94,11 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
 
   /** Muat ulang seluruh data dari database. Pengguna hanya menerima baris yang diizinkan RLS. */
   const loadData = useCallback(async () => {
-    const [profiles, patientRows, reportRows, auditRows] = await Promise.all([
+    const [profiles, patientRows, reportRows, noteRows, auditRows] = await Promise.all([
       fetchAll<ProfileRow>(supabase, "profiles", "created_at", true),
       fetchAll<PatientRow>(supabase, "patients", "tanggal_masuk", false),
       fetchAll<ReportRow>(supabase, "reports", "tanggal", false),
+      fetchAll<ShiftNoteRow>(supabase, "shift_notes", "tanggal", false),
       fetchAll<AuditRow>(supabase, "audit_logs", "waktu", false),
     ]);
 
@@ -120,6 +123,7 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       users,
       patients: patientRows.map(mapPatient),
       reports: reportRows.map(mapReport),
+      shiftNotes: noteRows.map(mapShiftNote),
       auditLogs: auditRows.map((r) => mapAudit(r, nameOf)),
     };
     dbRef.current = next;
@@ -221,12 +225,14 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
           kabupaten: nullIfBlank(input.kabupaten?.trim()),
           dokter: input.dokter.trim(),
           jaminan: nullIfBlank(input.jaminan?.trim()),
+          kelompok: input.kelompok ? Number(input.kelompok) : null,
           tanggal_masuk: combineDate(input.tanggalMasuk),
           pindahan_dari: nullIfBlank(input.pindahanDari?.trim()),
           tanggal_pindah: input.pindahanDari?.trim() ? nullIfBlank(input.tanggalPindah) : null,
-          masalah_keperawatan: nullIfBlank(input.masalahKeperawatan),
+          masalah_keperawatan: splitMasalah(inputToRec(input).masalahKeperawatan as string) ?? null,
           ketergantungan: nullIfBlank(input.ketergantungan),
           status: input.status === "sudah_keluar" ? "dirawat" : input.status,
+          rencana_keluar: input.status === "persiapan_keluar" ? nullIfBlank(input.rencanaKeluar) : null,
           perawat_pj_id: actor.role === "perawat" ? actor.id : input.perawatPJId || null,
         })
         .select()
@@ -263,11 +269,13 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
         if (c.field === "tanggalMasuk") {
           patch[column] = combineDate(after.tanggalMasuk as string, parseISO(patient.tanggalMasuk));
         } else {
-          patch[column] = nullIfBlank(after[c.field]);
+          patch[column] = recToColumn(c.field, after);
         }
       }
       // Ruang asal dikosongkan → tanggal pindah ikut dikosongkan.
       if (after.pindahanDari === "" && patient.tanggalPindah) patch[PATIENT_COLUMN.tanggalPindah] = null;
+      // Status kembali ke "dirawat" → rencana pulang dikosongkan.
+      if (after.status !== "persiapan_keluar" && patient.rencanaKeluar) patch[PATIENT_COLUMN.rencanaKeluar] = null;
 
       const { data, error } = await supabase.from("patients").update(patch).eq("id", id).select();
       if (error) throw dbError(error, "patients");
@@ -294,6 +302,8 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
           tanggal_keluar: combineDate(input.tanggalKeluar),
           jenis_keluar: input.jenisKeluar,
           tujuan_pindah: input.jenisKeluar === "dipindahkan" ? (input.tujuanPindah?.trim() ?? null) : null,
+          keterangan_keluar: input.keterangan?.trim() || null,
+          rencana_keluar: null,
         })
         .eq("id", id)
         .neq("status", "sudah_keluar")
@@ -317,13 +327,16 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       if (!canWriteReport(actor, patient, input.tanggal, existing)) {
         throw new Error("Anda tidak dapat mengisi atau mengubah laporan ini.");
       }
-      const values = { catatan: input.catatan.trim() };
+      const values = reportValues(input);
 
       if (existing) {
-        const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, REPORT_KEYS);
+        const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, [...REPORT_KEYS]);
         if (changes.length === 0) return existing;
         const patch: Record<string, unknown> = {};
-        for (const c of changes) patch[c.field] = values[c.field as keyof typeof values];
+        for (const c of changes) {
+          const k = c.field as keyof typeof values;
+          patch[REPORT_COLUMN[k]] = values[k] === "" ? null : values[k];
+        }
         const { data, error } = await supabase.from("reports").update(patch).eq("id", existing.id).select();
         if (error) throw dbError(error, "reports");
         if (!data || data.length === 0) throw new Error(NOT_ALLOWED);
@@ -337,7 +350,11 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
           patient_id: patient.id,
           tanggal: input.tanggal,
           shift: input.shift,
-          catatan: values.catatan,
+          kondisi: values.kondisi,
+          tanda_vital: values.tandaVital || null,
+          terapi: values.terapi || null,
+          tindak_lanjut: values.tindakLanjut || null,
+          catatan: values.catatan || null,
           perawat_id: actor.id,
         })
         .select()
@@ -349,6 +366,51 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       }
       await loadData();
       return mapReport(data as ReportRow);
+    },
+    [supabase, loadData]
+  );
+
+  /* ---------- Catatan operan & tim dinas ---------- */
+  const saveShiftNote = useCallback(
+    async (input: ShiftNoteInput): Promise<ShiftNote> => {
+      const actor = requireMe();
+      if (!canWriteShiftNote(actor, input.tanggal)) throw new Error("Catatan operan hanya dapat diisi untuk hari ini dan kemarin.");
+      const existing = dbRef.current.shiftNotes.find((n) => n.tanggal === input.tanggal && n.shift === input.shift);
+      const values = { timDinas: (input.timDinas ?? "").trim(), catatan: (input.catatan ?? "").trim() };
+
+      if (existing) {
+        const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, ["timDinas", "catatan"]);
+        if (changes.length === 0) return existing;
+        const { data, error } = await supabase
+          .from("shift_notes")
+          .update({ tim_dinas: values.timDinas || null, catatan: values.catatan || null, perawat_id: actor.id })
+          .eq("id", existing.id)
+          .select();
+        if (error) throw dbError(error, "shift_notes");
+        if (!data || data.length === 0) throw new Error(NOT_ALLOWED);
+        await loadData();
+        return dbRef.current.shiftNotes.find((n) => n.id === existing.id) ?? mapShiftNote(data[0] as ShiftNoteRow);
+      }
+
+      if (!values.timDinas && !values.catatan) throw new Error("Isi tim dinas atau catatan operan terlebih dahulu.");
+      const { data, error } = await supabase
+        .from("shift_notes")
+        .insert({
+          tanggal: input.tanggal,
+          shift: input.shift,
+          tim_dinas: values.timDinas || null,
+          catatan: values.catatan || null,
+          perawat_id: actor.id,
+        })
+        .select()
+        .single();
+      if (error) {
+        // Sudah diisi orang lain: segarkan agar catatan itu terlihat dan dapat dilengkapi.
+        if (error.code === "23505") await loadData().catch(() => {});
+        throw dbError(error, "shift_notes");
+      }
+      await loadData();
+      return mapShiftNote(data as ShiftNoteRow);
     },
     [supabase, loadData]
   );
@@ -426,6 +488,7 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       users: db.users,
       patients: db.patients,
       reports: db.reports,
+      shiftNotes: db.shiftNotes,
       auditLogs: db.auditLogs,
       login,
       logout,
@@ -433,11 +496,12 @@ export function SupabaseDataProvider({ children }: { children: ReactNode }) {
       updatePatient,
       dischargePatient,
       saveReport,
+      saveShiftNote,
       addUser,
       updateUser,
       changePassword,
     }),
-    [ready, me, db, login, logout, addPatient, updatePatient, dischargePatient, saveReport, addUser, updateUser, changePassword]
+    [ready, me, db, login, logout, addPatient, updatePatient, dischargePatient, saveReport, saveShiftNote, addUser, updateUser, changePassword]
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

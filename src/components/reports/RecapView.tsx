@@ -30,10 +30,10 @@ const tgl = (d?: string) => (d ? formatTanggal(d) : "");
 /** Rekapitulasi bulanan Ruang Jeumpa (mengikuti Excel Rekapitulasi Pasien), dengan ekspor ke PDF dan Excel. */
 export function RecapView() {
   const { user } = useAuth();
-  const { patients, reports, auditLogs, users } = useData();
+  const { patients, reports, shiftNotes, auditLogs, users } = useData();
   const toast = useToast();
   const [ym, setYm] = useState(bulanIni());
-  const [showGrid, setShowGrid] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
   const [busy, setBusy] = useState<"pdf" | "xlsx" | null>(null);
 
   const rekap = useMemo(() => rekapBulanan(patients, ym), [patients, ym]);
@@ -74,7 +74,7 @@ export function RecapView() {
 
   const rekapPasienExcel = (): ExportSection => {
     const head: string[] = [
-      "No", "Nama Pasien", "Umur", "No RM", "Desa", "Kecamatan", "Kabupaten/Kota", "DPJP", "Jaminan",
+      "No", "Nama Pasien", "Umur", "No RM", "Desa", "Kecamatan", "Kabupaten/Kota", "DPJP", "Jaminan", "Kelompok",
       "Tanggal Masuk RSJ", "DAS 1", "DAS 2", "DAS 3", "Pindahan dari Ruang", "Tanggal Pindah", "Tanggal Keluar", "KET",
       ...tanggal.map((_, i) => String(i + 1)),
       "JLH Hari Rawatan", "JLH Pasien Masuk", "JLH Pasien Pulang", "JLH Pasien Transfer", "Meninggal",
@@ -86,22 +86,23 @@ export function RecapView() {
       const das = dasDates(p);
       const e = endDate(p);
       return [
-        i + 1, p.nama, p.umur, p.noRekamMedis, p.desa ?? "", p.kecamatan ?? "", p.kabupaten ?? "", p.dokter, p.jaminan ?? "",
+        i + 1, p.nama, p.umur, p.noRekamMedis, p.desa ?? "", p.kecamatan ?? "", p.kabupaten ?? "", p.dokter, p.jaminan ?? "", p.kelompok ?? "",
         tgl(isoToDateStr(p.tanggalMasuk)), tgl(das[0]), tgl(das[1]), tgl(das[2]), p.pindahanDari ?? "", tgl(p.tanggalPindah),
         tgl(r.keluar ? e : undefined), kolomKeluar(r),
         ...r.hari.map((h, d) => (h ? 1 : e === tanggal[d] ? kolomKeluar(r) || "" : "")),
-        r.hariRawat, r.masuk ? 1 : "", r.keluar === "dropping" || r.keluar === "dijemput" ? 1 : "", r.keluar === "dipindahkan" ? 1 : "", r.keluar === "meninggal" ? 1 : "",
-        ...MASALAH_URUT.map((m) => (p.masalahKeperawatan === m ? 1 : "")),
+        r.hariRawat, r.masuk ? 1 : "", r.keluar === "dropping" || r.keluar === "dijemput" || r.keluar === "pulang_paksa" ? 1 : "", r.keluar === "dipindahkan" ? 1 : "", r.keluar === "meninggal" ? 1 : "",
+        ...MASALAH_URUT.map((m) => (p.masalahKeperawatan?.includes(m) ? 1 : "")),
         p.ketergantungan === "total" ? 1 : "", p.ketergantungan === "parsial" ? 1 : "", p.ketergantungan === "mandiri" ? 1 : "",
       ];
     });
     const pad = (n: number) => Array<Cell>(n).fill("");
     body.push(pad(head.length));
-    body.push([...pad(16), "JLH PASIEN PERHARI", ...rekap.perHari, rekap.hariRawat, rekap.masuk, rekap.pulang, rekap.transferInternal + rekap.transferEksternal, rekap.meninggal, ...MASALAH_URUT.map((m) => rekap.masalah[m]), rekap.ketergantungan.total, rekap.ketergantungan.parsial, rekap.ketergantungan.mandiri]);
-    body.push([...pad(16), "JLH HARI RAWATAN DALAM SEBULAN", rekap.hariRawat]);
-    body.push([...pad(16), "DIJEMPUT", rekap.dijemput]);
-    body.push([...pad(16), "DROPPING", rekap.dropping]);
-    body.push([...pad(16), "TOTAL PASIEN KELUAR", rekap.keluar]);
+    body.push([...pad(17), "JLH PASIEN PERHARI", ...rekap.perHari, rekap.hariRawat, rekap.masuk, rekap.pulang, rekap.transferInternal + rekap.transferEksternal, rekap.meninggal, ...MASALAH_URUT.map((m) => rekap.masalah[m]), rekap.ketergantungan.total, rekap.ketergantungan.parsial, rekap.ketergantungan.mandiri]);
+    body.push([...pad(17), "JLH HARI RAWATAN DALAM SEBULAN", rekap.hariRawat]);
+    body.push([...pad(17), "DIJEMPUT", rekap.dijemput]);
+    body.push([...pad(17), "DROPPING", rekap.dropping]);
+    body.push([...pad(17), "PULANG PAKSA", rekap.pulangPaksa]);
+    body.push([...pad(17), "TOTAL PASIEN KELUAR", rekap.keluar]);
     return { title: `Rekap ${bulan}`, head, body };
   };
 
@@ -123,22 +124,30 @@ export function RecapView() {
       const name = `rekapitulasi-ruang-${NAMA_RUANG}-${ym}`.toLowerCase();
       if (kind === "xlsx") {
         const laporanSection: ExportSection = {
-          title: "Laporan Rawatan",
-          head: ["Tanggal", "Shift", "Pasien", "No RM", "DPJP", "Catatan", "Perawat"],
+          title: "Laporan Shift",
+          head: ["Tanggal", "Shift", "Pasien", "No RM", "Kelompok", "DPJP", "Kondisi Umum & Perilaku", "Tanda Vital", "Terapi / Tindakan", "Tindak Lanjut", "Catatan Tambahan", "Perawat"],
           body: [...laporan]
             .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.shift.localeCompare(b.shift))
             .map((r) => {
               const p = patientOf(r.patientId);
-              return [tgl(r.tanggal), SHIFT_LABEL[r.shift], p?.nama ?? "—", p?.noRekamMedis ?? "", p?.dokter ?? "", r.catatan, nameOf(r.perawatId)];
+              return [tgl(r.tanggal), SHIFT_LABEL[r.shift], p?.nama ?? "—", p?.noRekamMedis ?? "", p?.kelompok ?? "", p?.dokter ?? "", r.kondisi, r.tandaVital, r.terapi, r.tindakLanjut, r.catatan, nameOf(r.perawatId)];
             }),
         };
-        await exportToExcel(name, [rekapPasienExcel(), indikatorSection(), laporanSection, aktivitasSection()]);
+        const operanSection: ExportSection = {
+          title: "Operan & Tim Dinas",
+          head: ["Tanggal", "Shift", "Tim Dinas", "Catatan Operan", "Diisi oleh"],
+          body: shiftNotes
+            .filter((n) => n.tanggal.startsWith(ym))
+            .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.shift.localeCompare(b.shift))
+            .map((n) => [tgl(n.tanggal), SHIFT_LABEL[n.shift], n.timDinas, n.catatan, nameOf(n.perawatId)]),
+        };
+        await exportToExcel(name, [rekapPasienExcel(), indikatorSection(), laporanSection, operanSection, aktivitasSection()]);
       } else {
         const ringkas: ExportSection = {
           title: "Rekapitulasi Pasien",
-          head: ["No", "Nama Pasien", "Umur", "No RM", "DPJP", "Masuk RSJ", "Pindahan", "Tgl Pindah", "Tgl Keluar", "KET", "Hari Rawat"],
+          head: ["No", "Nama Pasien", "Umur", "No RM", "Kel", "DPJP", "Masuk RSJ", "Pindahan", "Tgl Pindah", "Tgl Keluar", "KET", "Hari Rawat"],
           body: rekap.rows.map((r, i) => [
-            i + 1, r.patient.nama, r.patient.umur, r.patient.noRekamMedis, r.patient.dokter, tgl(isoToDateStr(r.patient.tanggalMasuk)),
+            i + 1, r.patient.nama, r.patient.umur, r.patient.noRekamMedis, r.patient.kelompok ?? "", r.patient.dokter, tgl(isoToDateStr(r.patient.tanggalMasuk)),
             r.patient.pindahanDari ?? "", tgl(r.patient.tanggalPindah), tgl(r.keluar ? endDate(r.patient) : undefined), r.keluar ? keteranganKeluar(r.patient) : "", r.hariRawat,
           ]),
         };
@@ -174,7 +183,7 @@ export function RecapView() {
   return (
     <>
       <PageHeader
-        title="Laporan dan Rekapitulasi"
+        title="Rekapitulasi & Indikator Mutu"
         description={`Rekapitulasi pasien Ruang ${NAMA_RUANG} · ${bulan}`}
         actions={
           <>
@@ -226,8 +235,10 @@ export function RecapView() {
               ["BTO", fmtId(rekap.indikator.bto), "Standar 40-50"],
               ["Pulang dijemput", String(rekap.dijemput), ""],
               ["Pulang dropping", String(rekap.dropping), ""],
+              ["Pulang paksa", String(rekap.pulangPaksa), "Standar ≤ 5%"],
               ["Transfer internal / eksternal", `${rekap.transferInternal} / ${rekap.transferEksternal}`, ""],
               ["Meninggal", String(rekap.meninggal), ""],
+              ["NDR", fmtId(rekap.indikator.ndr, " %"), "Standar ≤ 0,24%"],
             ].map(([k, v, s]) => (
               <div key={k} className="flex items-baseline justify-between gap-3 py-2">
                 <dt className="text-ink-muted">
@@ -239,7 +250,7 @@ export function RecapView() {
             ))}
           </dl>
           <p className="mt-2 text-[11px] leading-snug text-ink-muted">
-            Dihitung dari {rekap.hariTersedia} hari. LOS = hari rawatan ÷ pasien keluar. Indikator mutu lain (kepatuhan, IKP, audit dokumen) diisi manual pada hasil ekspor.
+            Dihitung dari {rekap.hariTersedia} hari. LOS = hari rawatan ÷ pasien keluar. Indikator mutu lain (kepatuhan, insiden keselamatan pasien/IKP, audit dokumen) diisi manual pada hasil ekspor.
           </p>
         </section>
 
@@ -275,7 +286,7 @@ export function RecapView() {
               </li>
             ))}
           </ul>
-          <h2 className="mt-6 text-base font-semibold">Laporan rawatan per shift</h2>
+          <h2 className="mt-6 text-base font-semibold">Laporan shift terisi</h2>
           <ul className="mt-3 space-y-3">
             {perShift.map((s) => (
               <li key={s.shift}>
@@ -306,18 +317,22 @@ export function RecapView() {
               showGrid ? "border-brand bg-brand-soft text-brand-dark" : "border-line bg-surface text-ink-muted hover:bg-slate-50"
             )}
           >
-            Kalender harian
+            Matriks harian
           </button>
         </div>
 
         {rekap.rows.length === 0 ? (
           <p className="card px-4 py-10 text-center text-sm text-ink-muted">Tidak ada pasien tercatat pada bulan ini.</p>
         ) : showGrid ? (
-          <div className="card hidden overflow-x-auto md:block">
+          <>
+          <div className="md:hidden">
+            <ResponsiveList compact rows={rekap.rows} columns={columns} rowKey={(r) => r.patient.id} mobileCard={(r) => <RekapCard r={r} />} />
+          </div>
+          <div className="card hidden max-h-[calc(100vh-9rem)] overflow-auto md:block">
             <table className="w-max min-w-full text-left text-xs">
-              <thead className="bg-slate-50 uppercase tracking-wide text-ink-muted">
+              <thead className="sticky top-0 z-20 bg-slate-50 uppercase tracking-wide text-ink-muted">
                 <tr>
-                  <th scope="col" className="sticky left-0 z-10 bg-slate-50 px-3 py-2 font-medium">Pasien</th>
+                  <th scope="col" className="sticky left-0 z-30 bg-slate-50 px-3 py-2 font-medium">Pasien</th>
                   {tanggal.map((d, i) => (
                     <th key={d} scope="col" className={cn("px-1 py-2 text-center font-medium", d === todayStr() && "text-brand-dark")}>
                       {i + 1}
@@ -357,6 +372,7 @@ export function RecapView() {
               </tfoot>
             </table>
           </div>
+          </>
         ) : (
           <ResponsiveList
             compact

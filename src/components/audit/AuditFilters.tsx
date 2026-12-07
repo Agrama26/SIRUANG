@@ -1,19 +1,19 @@
 "use client";
 
-import type { AuditAction, Patient, User } from "@/types";
-import { AKSI_LABEL } from "@/lib/constants";
+import type { Patient, User } from "@/types";
+import { KATEGORI_AUDIT_LABEL, type KategoriAudit } from "@/lib/audit";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select } from "@/components/ui/FormField";
 
 export interface AuditFilterState {
   userId: string;
   patientId: string;
-  aksi: "" | AuditAction;
+  kategori: "" | KategoriAudit;
   from: string;
   to: string;
 }
 
-export const EMPTY_AUDIT_FILTER: AuditFilterState = { userId: "", patientId: "", aksi: "", from: "", to: "" };
+export const EMPTY_AUDIT_FILTER: AuditFilterState = { userId: "", patientId: "", kategori: "", from: "", to: "" };
 
 export function AuditFilters({
   value,
@@ -41,22 +41,22 @@ export function AuditFilters({
           ))}
         </Select>
       </Field>
-      <Field label="Pasien" className="col-span-2 sm:col-span-1">
+      <Field label="Pasien / No. RM" className="col-span-2 sm:col-span-1">
         <Select value={value.patientId} onChange={(e) => set("patientId", e.target.value)}>
           <option value="">Semua pasien</option>
           {patients.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.nama}
+              {p.nama} · {p.noRekamMedis}
             </option>
           ))}
         </Select>
       </Field>
       <Field label="Jenis aktivitas" className="col-span-2 sm:col-span-1">
-        <Select value={value.aksi} onChange={(e) => set("aksi", e.target.value as AuditFilterState["aksi"])}>
+        <Select value={value.kategori} onChange={(e) => set("kategori", e.target.value as AuditFilterState["kategori"])}>
           <option value="">Semua aktivitas</option>
-          {(Object.keys(AKSI_LABEL) as AuditAction[]).map((a) => (
+          {(Object.keys(KATEGORI_AUDIT_LABEL) as KategoriAudit[]).map((a) => (
             <option key={a} value={a}>
-              {AKSI_LABEL[a]}
+              {KATEGORI_AUDIT_LABEL[a]}
             </option>
           ))}
         </Select>

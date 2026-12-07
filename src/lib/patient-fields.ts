@@ -1,4 +1,4 @@
-import type { Ketergantungan, MasalahKeperawatan, Patient } from "@/types";
+import type { Ketergantungan, MasalahKeperawatan, Patient, RencanaKeluar } from "@/types";
 import type { PatientInput } from "./validations/patient";
 import { isoToDateStr } from "./utils";
 
@@ -15,12 +15,14 @@ export const PATIENT_KEYS = [
   "kabupaten",
   "dokter",
   "jaminan",
+  "kelompok",
   "tanggalMasuk",
   "pindahanDari",
   "tanggalPindah",
   "masalahKeperawatan",
   "ketergantungan",
   "status",
+  "rencanaKeluar",
   "perawatPJId",
 ];
 
@@ -34,14 +36,22 @@ export const PATIENT_COLUMN: Record<string, string> = {
   kabupaten: "kabupaten",
   dokter: "dokter",
   jaminan: "jaminan",
+  kelompok: "kelompok",
   tanggalMasuk: "tanggal_masuk",
   pindahanDari: "pindahan_dari",
   tanggalPindah: "tanggal_pindah",
   masalahKeperawatan: "masalah_keperawatan",
   ketergantungan: "ketergantungan",
   status: "status",
+  rencanaKeluar: "rencana_keluar",
   perawatPJId: "perawat_pj_id",
 };
+
+/** Urutan tetap agar perbandingan sebelum/sesudah tidak terpengaruh urutan klik. */
+const ORDER = ["pk_rpk", "halusinasi", "hdr", "isos", "waham", "rbd", "dpd"];
+export const joinMasalah = (m?: string[]) => ORDER.filter((k) => m?.includes(k)).join(",");
+export const splitMasalah = (s?: string): MasalahKeperawatan[] | undefined =>
+  s ? (ORDER.filter((k) => s.split(",").includes(k)) as MasalahKeperawatan[]) : undefined;
 
 const t = (v?: string | null) => (v ?? "").trim();
 
@@ -55,12 +65,14 @@ export function patientToRec(p: Patient): Rec {
     kabupaten: t(p.kabupaten),
     dokter: p.dokter,
     jaminan: t(p.jaminan),
+    kelompok: p.kelompok ? String(p.kelompok) : "",
     tanggalMasuk: isoToDateStr(p.tanggalMasuk),
     pindahanDari: t(p.pindahanDari),
     tanggalPindah: p.tanggalPindah ?? "",
-    masalahKeperawatan: p.masalahKeperawatan ?? "",
+    masalahKeperawatan: joinMasalah(p.masalahKeperawatan),
     ketergantungan: p.ketergantungan ?? "",
     status: p.status,
+    rencanaKeluar: p.status === "persiapan_keluar" ? (p.rencanaKeluar ?? "") : "",
     perawatPJId: p.perawatPJId ?? "",
   };
 }
@@ -75,13 +87,15 @@ export function inputToRec(i: PatientInput): Rec {
     kabupaten: t(i.kabupaten),
     dokter: i.dokter.trim(),
     jaminan: t(i.jaminan),
+    kelompok: i.kelompok ?? "",
     tanggalMasuk: i.tanggalMasuk,
     // Tanggal pindah hanya bermakna bila ada ruang asal.
     pindahanDari: t(i.pindahanDari),
     tanggalPindah: t(i.pindahanDari) ? (i.tanggalPindah ?? "") : "",
-    masalahKeperawatan: i.masalahKeperawatan ?? "",
+    masalahKeperawatan: joinMasalah(i.masalahKeperawatan),
     ketergantungan: i.ketergantungan ?? "",
     status: i.status,
+    rencanaKeluar: i.status === "persiapan_keluar" ? (i.rencanaKeluar ?? "") : "",
     perawatPJId: i.perawatPJId ?? "",
   };
 }
@@ -98,12 +112,22 @@ export function recToFields(r: Rec) {
     kabupaten: s("kabupaten"),
     dokter: String(r.dokter),
     jaminan: s("jaminan"),
+    kelompok: s("kelompok") ? Number(s("kelompok")) : undefined,
     pindahanDari: s("pindahanDari"),
     tanggalPindah: s("tanggalPindah"),
-    masalahKeperawatan: s("masalahKeperawatan") as MasalahKeperawatan | undefined,
+    masalahKeperawatan: splitMasalah(s("masalahKeperawatan")),
     ketergantungan: s("ketergantungan") as Ketergantungan | undefined,
+    rencanaKeluar: s("rencanaKeluar") as RencanaKeluar | undefined,
   };
 }
 
 /** Nilai kosong ("") disimpan sebagai NULL di database. */
 export const nullIfBlank = (v: string | number | boolean | undefined) => (v === "" || v === undefined ? null : v);
+
+/** Nilai kolom database untuk satu field (kolom masalah berupa array, kelompok berupa angka). */
+export function recToColumn(field: string, r: Rec): unknown {
+  const v = r[field];
+  if (field === "masalahKeperawatan") return splitMasalah(String(v ?? "")) ?? null;
+  if (field === "kelompok") return v === "" || v === undefined ? null : Number(v);
+  return nullIfBlank(v);
+}

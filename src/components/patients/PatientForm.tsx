@@ -8,7 +8,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { errMessage, useToast } from "@/context/ToastContext";
 import { patientSchema, type PatientInput } from "@/lib/validations/patient";
-import { KETERGANTUNGAN_LABEL, MASALAH_LABEL, MASALAH_URUT } from "@/lib/constants";
+import { JAMINAN_OPSI, KELOMPOK, KETERGANTUNGAN_LABEL, MASALAH_LABEL, MASALAH_SINGKAT, MASALAH_URUT, RENCANA_KELUAR_LABEL, RUANG_SARAN } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import { isoToDateStr, sleep, todayStr } from "@/lib/utils";
 import { Drawer } from "@/components/ui/Drawer";
 import { Button } from "@/components/ui/Button";
@@ -25,12 +26,14 @@ function toDefaults(patient?: Patient) {
       kabupaten: patient.kabupaten ?? "",
       dokter: patient.dokter,
       jaminan: patient.jaminan ?? "",
+      kelompok: patient.kelompok ? String(patient.kelompok) : "",
       tanggalMasuk: isoToDateStr(patient.tanggalMasuk),
       pindahanDari: patient.pindahanDari ?? "",
       tanggalPindah: patient.tanggalPindah ?? "",
-      masalahKeperawatan: patient.masalahKeperawatan ?? "",
+      masalahKeperawatan: patient.masalahKeperawatan ?? [],
       ketergantungan: patient.ketergantungan ?? "",
       status: patient.status,
+      rencanaKeluar: patient.rencanaKeluar ?? "",
       perawatPJId: patient.perawatPJId ?? "",
     };
   }
@@ -42,13 +45,15 @@ function toDefaults(patient?: Patient) {
     kecamatan: "",
     kabupaten: "",
     dokter: "",
-    jaminan: "",
+    jaminan: "BPJS",
+    kelompok: "",
     tanggalMasuk: todayStr(),
     pindahanDari: "",
     tanggalPindah: "",
-    masalahKeperawatan: "",
+    masalahKeperawatan: [],
     ketergantungan: "",
     status: "dirawat" as const,
+    rencanaKeluar: "",
     perawatPJId: "",
   };
 }
@@ -76,17 +81,29 @@ function PatientFormInner({ open, onClose, patient }: Props) {
     handleSubmit,
     setError,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
-  } = useForm<PatientInput>({ resolver: zodResolver(patientSchema), defaultValues: toDefaults(patient) });
+  } = useForm<PatientInput>({
+    resolver: zodResolver(patientSchema),
+    defaultValues: toDefaults(patient) as Partial<PatientInput>,
+  });
 
   const doctors = useMemo(() => Array.from(new Set(patients.map((p) => p.dokter))).sort(), [patients]);
   const ruangAsal = useMemo(
-    () => Array.from(new Set(["SERUNE", ...patients.map((p) => p.pindahanDari).filter((v): v is string => Boolean(v))])).sort(),
+    () => Array.from(new Set([...RUANG_SARAN, ...patients.map((p) => p.pindahanDari).filter((v): v is string => Boolean(v))])).sort(),
     [patients]
   );
   const nurses = useMemo(() => users.filter((u) => u.role === "perawat" && u.aktif), [users]);
   const isEdit = Boolean(patient);
   const pindahan = (watch("pindahanDari") ?? "").trim() !== "";
+  const status = watch("status");
+  const jaminan = watch("jaminan") ?? "";
+  const jaminanLain = jaminan !== "" && !(JAMINAN_OPSI as readonly string[]).includes(jaminan);
+  const masalah = watch("masalahKeperawatan") ?? [];
+  const toggleMasalah = (m: (typeof MASALAH_URUT)[number]) => {
+    const next = masalah.includes(m) ? masalah.filter((x) => x !== m) : [...masalah, m];
+    setValue("masalahKeperawatan", next, { shouldDirty: true });
+  };
 
   const onSubmit = async (values: PatientInput) => {
     const dup = patients.some(
@@ -138,6 +155,7 @@ function PatientFormInner({ open, onClose, patient }: Props) {
         </Field>
         <Field label="Nama Pasien" required error={errors.nama?.message} className="sm:col-span-2">
           <Input autoComplete="off" {...register("nama")} />
+          <span className="mt-1 block text-xs text-ink-muted">Keterangan khusus boleh ditulis di nama, mis. Mr. X, (Pasung), (BKO), atau (Rubama).</span>
         </Field>
         <Field label="Umur (tahun)" required error={errors.umur?.message}>
           <Input type="number" inputMode="numeric" min={0} max={120} {...register("umur", { valueAsNumber: true })} />
@@ -164,18 +182,47 @@ function PatientFormInner({ open, onClose, patient }: Props) {
           </Field>
         </fieldset>
 
-        <Field label="Jaminan" error={errors.jaminan?.message} hint="Opsional, mis. BPJS atau umum.">
-          <Input autoComplete="off" {...register("jaminan")} />
+        <Field label="Jenis jaminan" error={errors.jaminan?.message}>
+          <Select {...register("jaminan")}>
+            {JAMINAN_OPSI.map((j) => (
+              <option key={j} value={j}>
+                {j}
+              </option>
+            ))}
+            {jaminanLain && <option value={jaminan}>{jaminan}</option>}
+          </Select>
+        </Field>
+        <Field label="Kelompok perawatan" error={errors.kelompok?.message}>
+          <Select {...register("kelompok")}>
+            <option value="">Belum ada kelompok</option>
+            {KELOMPOK.map((k) => (
+              <option key={k} value={String(k)}>
+                Kelompok {k}
+              </option>
+            ))}
+          </Select>
         </Field>
         <Field label="Status" required error={errors.status?.message}>
           <Select {...register("status")}>
             <option value="dirawat">Dirawat</option>
-            <option value="persiapan_keluar">Persiapan Keluar</option>
+            <option value="persiapan_keluar">Persiapan Pulang</option>
           </Select>
         </Field>
+        {status === "persiapan_keluar" && (
+          <Field label="Rencana pulang" required error={errors.rencanaKeluar?.message}>
+            <Select {...register("rencanaKeluar")}>
+              <option value="">Pilih…</option>
+              {(Object.keys(RENCANA_KELUAR_LABEL) as (keyof typeof RENCANA_KELUAR_LABEL)[]).map((k) => (
+                <option key={k} value={k}>
+                  {RENCANA_KELUAR_LABEL[k]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
 
         <Field label="Pindahan dari ruang" error={errors.pindahanDari?.message} hint="Kosongkan bila pasien langsung masuk ke ruangan ini.">
-          <Input list="daftar-ruang" autoComplete="off" placeholder="mis. SERUNE" {...register("pindahanDari")} />
+          <Input list="daftar-ruang" autoComplete="off" placeholder="mis. SERUNE, MELUR, ASOKA" {...register("pindahanDari")} />
           <datalist id="daftar-ruang">
             {ruangAsal.map((r) => (
               <option key={r} value={r} />
@@ -186,16 +233,30 @@ function PatientFormInner({ open, onClose, patient }: Props) {
           <Input type="date" max={todayStr()} disabled={!pindahan} {...register("tanggalPindah")} />
         </Field>
 
-        <Field label="Masalah keperawatan" error={errors.masalahKeperawatan?.message}>
-          <Select {...register("masalahKeperawatan")}>
-            <option value="">Belum diisi</option>
-            {MASALAH_URUT.map((m) => (
-              <option key={m} value={m}>
-                {MASALAH_LABEL[m]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <fieldset className="sm:col-span-2">
+          <legend className="label">Masalah keperawatan</legend>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Masalah keperawatan (boleh lebih dari satu)">
+            {MASALAH_URUT.map((m) => {
+              const on = masalah.includes(m);
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => toggleMasalah(m)}
+                  aria-pressed={on}
+                  title={MASALAH_LABEL[m]}
+                  className={cn(
+                    "min-h-[40px] rounded-full border px-3.5 text-sm font-medium transition-colors",
+                    on ? "border-brand bg-brand-soft text-brand-dark" : "border-line bg-surface text-ink-muted hover:bg-slate-50"
+                  )}
+                >
+                  {MASALAH_SINGKAT[m]}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1 text-xs text-ink-muted">Pilih satu atau lebih. PK/RPK, Halusinasi, HDR, ISOS, Waham, RBD, DPD.</p>
+        </fieldset>
         <Field label="Tingkat ketergantungan" error={errors.ketergantungan?.message}>
           <Select {...register("ketergantungan")}>
             <option value="">Belum diisi</option>

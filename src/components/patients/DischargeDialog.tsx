@@ -5,13 +5,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { Patient } from "@/types";
 import { useData } from "@/context/DataContext";
 import { errMessage, useToast } from "@/context/ToastContext";
-import { JENIS_KELUAR_LABEL } from "@/lib/constants";
+import { JENIS_KELUAR_PANJANG, RUANG_SARAN } from "@/lib/constants";
 import { dischargeSchema, type DischargeInput } from "@/lib/validations/discharge";
 import { sleep, todayStr } from "@/lib/utils";
 import { startDate } from "@/lib/ward";
 import { Drawer } from "@/components/ui/Drawer";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/FormField";
+import { Field, Input, Select, Textarea } from "@/components/ui/FormField";
 
 interface Props {
   patient: Patient | null;
@@ -39,7 +39,7 @@ function DischargeForm({ patient, onClose, onDone }: Props & { patient: Patient 
     formState: { errors, isSubmitting },
   } = useForm<DischargeInput>({
     resolver: zodResolver(dischargeSchema),
-    defaultValues: { jenisKeluar: undefined, tanggalKeluar: todayStr(), tujuanPindah: "" },
+    defaultValues: { jenisKeluar: undefined, tanggalKeluar: todayStr(), tujuanPindah: "", keterangan: "" },
   });
   const dipindahkan = watch("jenisKeluar") === "dipindahkan";
 
@@ -80,20 +80,28 @@ function DischargeForm({ patient, onClose, onDone }: Props & { patient: Patient 
         <Field label="Keterangan keluar" required error={errors.jenisKeluar?.message}>
           <Select defaultValue="" {...register("jenisKeluar")}>
             <option value="">Pilih…</option>
-            {(Object.keys(JENIS_KELUAR_LABEL) as (keyof typeof JENIS_KELUAR_LABEL)[]).map((k) => (
+            {(Object.keys(JENIS_KELUAR_PANJANG) as (keyof typeof JENIS_KELUAR_PANJANG)[]).map((k) => (
               <option key={k} value={k}>
-                {JENIS_KELUAR_LABEL[k]}
+                {JENIS_KELUAR_PANJANG[k]}
               </option>
             ))}
           </Select>
         </Field>
         {dipindahkan && (
-          <Field label="Dipindahkan ke" required error={errors.tujuanPindah?.message} hint="Ruang tujuan, mis. SERUNE. Untuk rumah sakit lain tulis diawali RS.">
-            <Input autoComplete="off" {...register("tujuanPindah")} />
+          <Field label="Dipindahkan ke" required error={errors.tujuanPindah?.message} hint="Ruang tujuan, mis. Serune, Melur, Asoka, Kuta Malaka. Untuk rumah sakit lain tulis diawali RS.">
+            <Input list="ruang-tujuan" autoComplete="off" {...register("tujuanPindah")} />
+            <datalist id="ruang-tujuan">
+              {RUANG_SARAN.map((r) => (
+                <option key={r} value={r} />
+              ))}
+            </datalist>
           </Field>
         )}
         <Field label="Tanggal keluar" required error={errors.tanggalKeluar?.message}>
           <Input type="date" min={mulai} max={todayStr()} {...register("tanggalKeluar")} />
+        </Field>
+        <Field label="Keterangan" error={errors.keterangan?.message} hint="Opsional, mis. info SKU pasien dropping atau kontak keluarga penjemput.">
+          <Textarea rows={3} {...register("keterangan")} />
         </Field>
         <p className="rounded-lg bg-brand-soft px-3 py-2.5 text-xs text-brand-dark">
           Data dan laporan pasien tidak dihapus. Pasien dipindahkan ke Riwayat Pasien dan hari keluar tidak dihitung sebagai hari rawat.

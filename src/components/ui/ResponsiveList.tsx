@@ -24,10 +24,10 @@ interface ResponsiveListProps<T> {
 export function ResponsiveList<T>({ rows, columns, rowKey, mobileCard, onRowClick, compact }: ResponsiveListProps<T>) {
   return (
     <>
-      <div className="card hidden overflow-hidden md:block">
-        <div className="overflow-x-auto">
+      <div className="card hidden overflow-clip md:block">
+        <div className="max-h-[calc(100vh-11rem)] overflow-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-ink-muted">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-xs uppercase tracking-wide text-ink-muted shadow-[0_1px_0_0_theme(colors.line)]">
               <tr>
                 {columns.map((c) => (
                   <th key={c.key} scope="col" className={cn("font-medium", compact ? "px-3 py-2" : "px-4 py-3", c.className)}>

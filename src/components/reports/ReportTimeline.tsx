@@ -2,14 +2,26 @@ import { Moon, Sun, Sunset, ClipboardList, type LucideIcon } from "lucide-react"
 import type { DailyReport, Shift, User } from "@/types";
 import { SHIFTS, SHIFT_LABEL } from "@/lib/constants";
 import { formatTanggalPanjang, formatWaktu } from "@/lib/utils";
+import { REPORT_FIELDS } from "@/lib/report-text";
 import { ShiftBadge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 export const SHIFT_ICON: Record<Shift, LucideIcon> = { pagi: Sun, siang: Sunset, malam: Moon };
 
-/** Isi laporan: satu catatan bebas (read-only). */
+/** Isi laporan: kondisi di bagian atas, bagian lain diberi label singkat (read-only). */
 export function ReportBody({ report }: { report: DailyReport }) {
-  return <p className="whitespace-pre-line text-sm">{report.catatan}</p>;
+  const [utama, ...lain] = REPORT_FIELDS.filter((f) => report[f.key]);
+  if (!utama) return <p className="text-sm text-ink-muted">—</p>;
+  return (
+    <div className="space-y-1.5 text-sm">
+      <p className="whitespace-pre-line">{report[utama.key]}</p>
+      {lain.map((f) => (
+        <p key={f.key} className="whitespace-pre-line text-xs text-ink-muted">
+          <span className="font-medium text-ink">{f.singkat}:</span> {report[f.key]}
+        </p>
+      ))}
+    </div>
+  );
 }
 
 export function ReportCard({ report, perawat }: { report: DailyReport; perawat?: string }) {

@@ -2,17 +2,18 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, BedDouble, ClipboardCheck, LogIn, LogOut, UserRoundCheck } from "lucide-react";
+import { ArrowRight, Bed, BedDouble, BellRing, ClipboardCheck, LogIn, LogOut, UserRoundCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
-import { SHIFTS, SHIFT_LABEL, STATUS_LABEL } from "@/lib/constants";
+import { KAPASITAS_TEMPAT_TIDUR, KETERGANTUNGAN_LABEL, MASALAH_SINGKAT, MASALAH_URUT, SHIFTS, SHIFT_LABEL, STATUS_LABEL } from "@/lib/constants";
 import { formatTanggalPanjang, getShiftContext, isoToDateStr, salam, todayStr } from "@/lib/utils";
-import { startDate } from "@/lib/ward";
+import { onRoster, peringatanDAS, startDate } from "@/lib/ward";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "./StatCard";
 import { ShiftChart } from "./ShiftChart";
+import { DistribusiChart } from "./DistribusiChart";
 import { RecentActivity } from "./RecentActivity";
-import { ShiftBadge, StatusBadge } from "@/components/ui/Badge";
+import { DasBadge, ShiftBadge, StatusBadge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 
 export function DashboardView() {
@@ -27,6 +28,8 @@ export function DashboardView() {
     const dirawat = aktif.filter((p) => p.status === "dirawat").length;
     const persiapan = aktif.filter((p) => p.status === "persiapan_keluar").length;
 
+    // Pasien yang tampil di lembar laporan hari ini (termasuk yang keluar hari ini).
+    const rosterHariIni = patients.filter((p) => onRoster(p, today));
     const laporanHariIni = reports.filter((r) => r.tanggal === today);
     const perShift = SHIFTS.map((s) => ({
       name: s.label,
@@ -39,7 +42,17 @@ export function DashboardView() {
       (p) => !reports.some((r) => r.patientId === p.id && r.tanggal === ctx.date && r.shift === ctx.shift)
     ).length;
 
-    return { aktif, masukHariIni, keluarHariIni, dirawat, persiapan, perShift, ctx, belumShiftIni };
+    const masalah = MASALAH_URUT.map((m) => ({
+      name: MASALAH_SINGKAT[m],
+      jumlah: aktif.filter((p) => p.masalahKeperawatan?.includes(m)).length,
+    }));
+    const ketergantungan = (Object.keys(KETERGANTUNGAN_LABEL) as (keyof typeof KETERGANTUNGAN_LABEL)[]).map((k) => ({
+      name: KETERGANTUNGAN_LABEL[k],
+      jumlah: aktif.filter((p) => p.ketergantungan === k).length,
+    }));
+    const das = peringatanDAS(patients, today);
+
+    return { aktif, rosterN: rosterHariIni.length, masukHariIni, keluarHariIni, dirawat, persiapan, perShift, ctx, belumShiftIni, masalah, ketergantungan, das };
   }, [patients, reports]);
 
   if (!user) return null;
@@ -55,23 +68,56 @@ export function DashboardView() {
         actions={<ShiftBadge shift={data.ctx.shift} />}
       />
 
-      <section aria-label="Ringkasan" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <StatCard icon={BedDouble} label="Pasien dirawat" value={data.aktif.length} hint="Termasuk persiapan keluar" />
-        <StatCard icon={LogIn} label="Masuk hari ini" value={data.masukHariIni} tone="blue" />
-        <StatCard icon={LogOut} label="Keluar hari ini" value={data.keluarHariIni} tone="slate" />
-        <StatCard icon={UserRoundCheck} label="Persiapan keluar" value={data.persiapan} tone="amber" />
+      <section aria-label="Ringkasan" className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4 xl:grid-cols-6">
+        <StatCard icon={Bed} label="Kapasitas tempat tidur" value={KAPASITAS_TEMPAT_TIDUR} tone="slate" hint={`${Math.max(KAPASITAS_TEMPAT_TIDUR - data.aktif.length, 0)} tempat tidur kosong`} />
+        <StatCard icon={BedDouble} label="Pasien aktif" value={data.aktif.length} hint="Termasuk persiapan pulang" />
+        <StatCard icon={LogIn} label="Masuk / pindahan hari ini" value={data.masukHariIni} tone="blue" />
+        <StatCard icon={LogOut} label="Keluar / dipindahkan hari ini" value={data.keluarHariIni} tone="slate" />
+        <StatCard icon={UserRoundCheck} label="Persiapan pulang" value={data.persiapan} tone="amber" />
+        <StatCard icon={BellRing} label="Peringatan DAS" value={data.das.length} tone="amber" hint="Mendekati / melewati batas" />
       </section>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <section className="card p-4 sm:p-5" aria-label="Peringatan DAS">
+          <h2 className="text-base font-semibold">Peringatan DAS</h2>
+          <p className="mb-3 text-sm text-ink-muted">DAS 1 hari ke-43, DAS 2 hari ke-104, DAS 3 hari ke-180.</p>
+          {data.das.length === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-muted">Tidak ada pasien yang mendekati batas DAS.</p>
+          ) : (
+            <ul className="max-h-64 divide-y divide-line overflow-y-auto">
+              {data.das.map((d) => (
+                <li key={`${d.patient.id}-${d.das}`} className="flex items-center justify-between gap-2 py-2">
+                  <Link href={`/pasien/${d.patient.id}`} className="min-w-0 truncate text-sm font-medium hover:text-brand-dark hover:underline">
+                    {d.patient.nama}
+                  </Link>
+                  <DasBadge das={d.das} selisih={d.selisih} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="card p-4 sm:p-5">
+          <h2 className="text-base font-semibold">Masalah keperawatan</h2>
+          <p className="mb-3 text-sm text-ink-muted">Pasien aktif (satu pasien dapat memiliki lebih dari satu masalah).</p>
+          <DistribusiChart data={data.masalah} label="Grafik distribusi masalah keperawatan pasien aktif" />
+        </section>
+        <section className="card p-4 sm:p-5">
+          <h2 className="text-base font-semibold">Tingkat ketergantungan</h2>
+          <p className="mb-3 text-sm text-ink-muted">Pasien aktif menurut tingkat ketergantungan.</p>
+          <DistribusiChart data={data.ketergantungan} label="Grafik distribusi tingkat ketergantungan pasien aktif" />
+        </section>
+      </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <section className="card p-4 sm:p-5 lg:col-span-2">
           <h2 className="text-base font-semibold">Laporan hari ini per shift</h2>
           <p className="mb-4 text-sm text-ink-muted">Jumlah pasien yang sudah dilaporkan pada setiap shift.</p>
-          <ShiftChart data={data.perShift} max={data.aktif.length} />
+          <ShiftChart data={data.perShift} max={data.rosterN} />
           <ul className="mt-3 grid grid-cols-3 gap-2 text-center text-xs text-ink-muted">
             {data.perShift.map((s) => (
               <li key={s.name} className="rounded-lg bg-slate-50 px-2 py-2">
                 <span className="block font-medium text-ink">
-                  {s.terisi} / {data.aktif.length}
+                  {s.terisi} / {data.rosterN}
                 </span>
                 {s.name} · {s.jam}
               </li>

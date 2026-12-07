@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { NAV_ITEMS } from "@/lib/rbac";
+import { NAV_ITEMS, navLabel } from "@/lib/rbac";
 import type { Role } from "@/types";
 import { cn } from "@/lib/utils";
 import { NavIcon } from "./nav-icons";
@@ -21,7 +21,9 @@ const SHORT_LABEL: Record<string, string> = {
   "/pasien": "Pasien",
   "/laporan-harian": "Laporan",
   "/riwayat-pasien": "Riwayat",
-  "/aktivitas": "Aktivitas",
+  "/aktivitas": "Audit",
+  "/rekapitulasi": "Rekap",
+  "/pengaturan": "Akun",
 };
 
 /** Navigasi bawah untuk mobile; menu "Lainnya" membuka seluruh navigasi. */
@@ -64,7 +66,7 @@ export function BottomNav() {
                   >
                     <NavIcon name={item.icon} className="h-5 w-5" />
                   </span>
-                  {SHORT_LABEL[item.href] ?? item.label}
+                  {SHORT_LABEL[item.href] ?? navLabel(item, user?.role)}
                 </Link>
               </li>
             );

@@ -10,28 +10,26 @@ import {
 } from "react";
 import { parseISO } from "date-fns";
 import { DataContext, type DataContextValue, type LoginResult } from "./data-context";
-import type { AuditLog, DailyReport, Patient, Role, User } from "@/types";
+import type { DailyReport, Patient, Role, ShiftNote, User } from "@/types";
 import type { DB } from "@/types/db";
 import { buildSeed } from "@/data/dummy";
 import { DEMO_PASSWORD } from "@/lib/constants";
 import { aksiUntukField, buildLog, diffObjects, FIELD_LABEL, formatNilai } from "@/lib/audit";
-import { canManagePatient, canWriteReport } from "@/lib/permissions";
+import { canManagePatient, canWriteReport, canWriteShiftNote } from "@/lib/permissions";
 import type { DischargeInput } from "@/lib/validations/discharge";
 import type { PatientInput } from "@/lib/validations/patient";
-import type { ReportInput } from "@/lib/validations/report";
+import { REPORT_KEYS, reportValues, type ReportInput, type ShiftNoteInput } from "@/lib/validations/report";
 import type { UserInput } from "@/lib/validations/user";
 import { inputToRec, PATIENT_KEYS, patientToRec, recToFields, type Rec } from "@/lib/patient-fields";
 import { keteranganKeluar } from "@/lib/ward";
 import { combineDate, uid } from "@/lib/utils";
 
-const DB_KEY = "siruang:db:v1";
+const DB_KEY = "siruang:db:v2";
 const SESSION_KEY = "siruang:session:v1";
-const EMPTY_DB: DB = { users: [], patients: [], reports: [], auditLogs: [], passwords: {} };
+const EMPTY_DB: DB = { users: [], patients: [], reports: [], shiftNotes: [], auditLogs: [], passwords: {} };
 
 /* Penyedia data MODE DUMMY: seluruh data disimpan di localStorage browser (tanpa backend). */
 
-
-const REPORT_KEYS = ["catatan"];
 
 export function DummyDataProvider({ children }: { children: ReactNode }) {
   const [db, setDb] = useState<DB>(EMPTY_DB);
@@ -235,6 +233,8 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         tanggalKeluar: combineDate(input.tanggalKeluar),
         jenisKeluar: input.jenisKeluar,
         tujuanPindah: input.jenisKeluar === "dipindahkan" ? input.tujuanPindah?.trim() || undefined : undefined,
+        keteranganKeluar: input.keterangan?.trim() || undefined,
+        rencanaKeluar: undefined,
         updatedBy: actor.id,
         updatedAt: now,
       };
@@ -273,10 +273,10 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         throw new Error("Anda tidak dapat mengisi atau mengubah laporan ini.");
       }
       const now = new Date().toISOString();
-      const values = { catatan: input.catatan.trim() };
+      const values = reportValues(input);
 
       if (existing) {
-        const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, REPORT_KEYS);
+        const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, [...REPORT_KEYS]);
         if (changes.length === 0) return existing;
         const updated: DailyReport = { ...existing, ...values, updatedAt: now };
         const logs = changes.map((c) =>
@@ -318,12 +318,65 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
         patientNama: patient.nama,
         field: `Laporan shift ${input.shift}`,
         before: "—",
-        after: values.catatan,
+        after: values.kondisi,
         deskripsi: `menambahkan laporan shift ${input.shift} pasien ${patient.nama}`,
         waktu: now,
       });
       commit({ ...cur, reports: [report, ...cur.reports], auditLogs: [log, ...cur.auditLogs] });
       return report;
+    },
+    [commit, getActor]
+  );
+
+  /* ---------- Catatan operan & tim dinas ---------- */
+  const saveShiftNote = useCallback(
+    (input: ShiftNoteInput): ShiftNote => {
+      const actor = getActor();
+      const cur = dbRef.current;
+      if (!canWriteShiftNote(actor, input.tanggal)) throw new Error("Catatan operan hanya dapat diisi untuk hari ini dan kemarin.");
+      const existing = cur.shiftNotes.find((n) => n.tanggal === input.tanggal && n.shift === input.shift);
+      const now = new Date().toISOString();
+      const values = { timDinas: (input.timDinas ?? "").trim(), catatan: (input.catatan ?? "").trim() };
+      const ket = `shift ${input.shift} tanggal ${input.tanggal}`;
+
+      if (existing) {
+        const changes = diffObjects(existing as unknown as Rec, values as unknown as Rec, ["timDinas", "catatan"]);
+        if (changes.length === 0) return existing;
+        const updated: ShiftNote = { ...existing, ...values, perawatId: actor.id, updatedAt: now };
+        const logs = changes.map((c) =>
+          buildLog(actor, {
+            aksi: "update",
+            entitas: "operan",
+            entitasId: existing.id,
+            field: c.field === "timDinas" ? "Tim Dinas" : "Catatan Operan",
+            before: formatNilai(c.field, c.before),
+            after: formatNilai(c.field, c.after),
+            deskripsi: `memperbarui ${c.field === "timDinas" ? "tim dinas" : "catatan operan"} ${ket}`,
+            waktu: now,
+          })
+        );
+        commit({
+          ...cur,
+          shiftNotes: cur.shiftNotes.map((n) => (n.id === existing.id ? updated : n)),
+          auditLogs: [...logs, ...cur.auditLogs],
+        });
+        return updated;
+      }
+
+      if (!values.timDinas && !values.catatan) throw new Error("Isi tim dinas atau catatan operan terlebih dahulu.");
+      const note: ShiftNote = { id: uid("n"), tanggal: input.tanggal, shift: input.shift, ...values, perawatId: actor.id, createdAt: now };
+      const log = buildLog(actor, {
+        aksi: "tambah",
+        entitas: "operan",
+        entitasId: note.id,
+        field: `Operan ${ket}`,
+        before: "—",
+        after: [values.timDinas, values.catatan].filter(Boolean).join(" | "),
+        deskripsi: `mengisi catatan operan ${ket}`,
+        waktu: now,
+      });
+      commit({ ...cur, shiftNotes: [note, ...cur.shiftNotes], auditLogs: [log, ...cur.auditLogs] });
+      return note;
     },
     [commit, getActor]
   );
@@ -425,6 +478,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
       users: db.users,
       patients: db.patients,
       reports: db.reports,
+      shiftNotes: db.shiftNotes,
       auditLogs: db.auditLogs,
       login,
       logout,
@@ -432,6 +486,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
       updatePatient,
       dischargePatient,
       saveReport,
+      saveShiftNote,
       addUser,
       updateUser,
       changePassword,
@@ -446,6 +501,7 @@ export function DummyDataProvider({ children }: { children: ReactNode }) {
       updatePatient,
       dischargePatient,
       saveReport,
+      saveShiftNote,
       addUser,
       updateUser,
       changePassword,

@@ -1,6 +1,6 @@
-import { getDaysInMonth, parseISO } from "date-fns";
-import type { JenisKeluar, Ketergantungan, MasalahKeperawatan, Patient } from "@/types";
-import { DAS_OFFSET, KAPASITAS_TEMPAT_TIDUR } from "./constants";
+import { differenceInCalendarDays, getDaysInMonth, parseISO } from "date-fns";
+import type { JenisKeluar, Ketergantungan, MasalahKeperawatan, Patient, Shift } from "@/types";
+import { DAS_HARI_KE, DAS_OFFSET, DAS_PERINGATAN_HARI, KAPASITAS_TEMPAT_TIDUR } from "./constants";
 import { addDaysStr, isoToDateStr, toDateStr, todayStr } from "./utils";
 
 /**
@@ -35,6 +35,40 @@ export const dasDates = (p: Patient): string[] => {
   return DAS_OFFSET.map((n) => addDaysStr(base, n));
 };
 
+/** Peringatan DAS 1/2/3: lewat (terlambat) atau mendekat (maksimal DAS_PERINGATAN_HARI hari lagi). */
+export interface PeringatanDAS {
+  patient: Patient;
+  das: 1 | 2 | 3;
+  hariKe: number;
+  tanggal: string;
+  /** Negatif = sudah lewat; 0 = hari ini; positif = sisa hari. */
+  selisih: number;
+}
+
+export function peringatanDAS(patients: Patient[], today: string = todayStr(), batas: number = DAS_PERINGATAN_HARI): PeringatanDAS[] {
+  const out: PeringatanDAS[] = [];
+  for (const p of patients) {
+    if (p.status === "sudah_keluar") continue;
+    dasDates(p).forEach((tanggal, i) => {
+      const selisih = differenceInCalendarDays(parseISO(tanggal), parseISO(today));
+      if (selisih >= -batas && selisih <= batas) {
+        out.push({ patient: p, das: (i + 1) as 1 | 2 | 3, hariKe: DAS_HARI_KE[i], tanggal, selisih });
+      }
+    });
+  }
+  return out.sort((a, b) => a.selisih - b.selisih || a.patient.nama.localeCompare(b.patient.nama, "id"));
+}
+
+/** Hari rawat ke-n sejak masuk RSJ (hari masuk = hari ke-1). */
+export const hariKeRsj = (p: Patient, today: string = todayStr()): number =>
+  differenceInCalendarDays(parseISO(today), parseISO(isoToDateStr(p.tanggalMasuk))) + 1;
+
+/** Shift berdasarkan jam: pagi 07–14, siang 14–21, selebihnya malam. */
+export function shiftOfIso(iso: string): Shift {
+  const h = parseISO(iso).getHours();
+  return h >= 7 && h < 14 ? "pagi" : h >= 14 && h < 21 ? "siang" : "malam";
+}
+
 /** Transfer ke rumah sakit lain dianggap eksternal; selain itu internal (antar ruang di RSJ). */
 export const isTransferEksternal = (tujuan?: string): boolean => /^\s*(rs|rsu|rsud|rumah\s*sakit|puskesmas)\b/i.test(tujuan ?? "");
 
@@ -47,6 +81,8 @@ export function keteranganKeluar(p: Patient): string {
       return "Dijemput";
     case "meninggal":
       return "Meninggal";
+    case "pulang_paksa":
+      return "Pulang paksa";
     case "dipindahkan":
       return p.tujuanPindah ? `Dipindahkan ke ${p.tujuanPindah}` : "Dipindahkan";
     default:
@@ -62,12 +98,13 @@ export interface RingkasanHarian {
   dipindahkan: number;
   dropping: number;
   dijemput: number;
+  pulangPaksa: number;
   meninggal: number;
   total: number;
 }
 
 export function ringkasanHarian(patients: Patient[], date: string): RingkasanHarian {
-  const r: RingkasanHarian = { awal: 0, pindahan: 0, dipindahkan: 0, dropping: 0, dijemput: 0, meninggal: 0, total: 0 };
+  const r: RingkasanHarian = { awal: 0, pindahan: 0, dipindahkan: 0, dropping: 0, dijemput: 0, pulangPaksa: 0, meninggal: 0, total: 0 };
   for (const p of patients) {
     const s = startDate(p);
     const e = endDate(p);
@@ -77,11 +114,56 @@ export function ringkasanHarian(patients: Patient[], date: string): RingkasanHar
       if (p.jenisKeluar === "dipindahkan") r.dipindahkan++;
       else if (p.jenisKeluar === "meninggal") r.meninggal++;
       else if (p.jenisKeluar === "dijemput") r.dijemput++;
+      else if (p.jenisKeluar === "pulang_paksa") r.pulangPaksa++;
       else r.dropping++;
     }
   }
-  r.total = r.awal + r.pindahan - r.dipindahkan - r.dropping - r.dijemput - r.meninggal;
+  r.total = r.awal + r.pindahan - r.dipindahkan - r.dropping - r.dijemput - r.pulangPaksa - r.meninggal;
   return r;
+}
+
+/* ───────── Ringkasan per shift (panel Rekap Sensus & Tim Dinas) ───────── */
+
+export interface RingkasanShift extends Omit<RingkasanHarian, "total"> {
+  /** Jumlah pasien di awal shift. */
+  awalShift: number;
+  /** Jumlah pasien di akhir shift. */
+  akhirShift: number;
+}
+
+/**
+ * Mutasi dibagi per shift memakai jam pencatatan: keluar → jam keluar; pindahan masuk → jam data dibuat bila dicatat
+ * pada tanggal pindah, selain itu dianggap shift pagi.
+ */
+export function ringkasanShift(patients: Patient[], date: string): Record<Shift, RingkasanShift> {
+  const order: Shift[] = ["pagi", "siang", "malam"];
+  const kosong = (): RingkasanShift => ({ awal: 0, pindahan: 0, dipindahkan: 0, dropping: 0, dijemput: 0, pulangPaksa: 0, meninggal: 0, awalShift: 0, akhirShift: 0 });
+  const out: Record<Shift, RingkasanShift> = { pagi: kosong(), siang: kosong(), malam: kosong() };
+  const h = ringkasanHarian(patients, date);
+  for (const p of patients) {
+    if (startDate(p) === date) {
+      const s = isoToDateStr(p.createdAt) === date ? shiftOfIso(p.createdAt) : "pagi";
+      out[s].pindahan++;
+    }
+    if (endDate(p) === date && p.tanggalKeluar) {
+      const s = shiftOfIso(p.tanggalKeluar);
+      const o = out[s];
+      if (p.jenisKeluar === "dipindahkan") o.dipindahkan++;
+      else if (p.jenisKeluar === "meninggal") o.meninggal++;
+      else if (p.jenisKeluar === "dijemput") o.dijemput++;
+      else if (p.jenisKeluar === "pulang_paksa") o.pulangPaksa++;
+      else o.dropping++;
+    }
+  }
+  let berjalan = h.awal;
+  for (const s of order) {
+    const o = out[s];
+    o.awal = h.awal;
+    o.awalShift = berjalan;
+    berjalan = berjalan + o.pindahan - o.dipindahkan - o.dropping - o.dijemput - o.pulangPaksa - o.meninggal;
+    o.akhirShift = berjalan;
+  }
+  return out;
 }
 
 /* ───────── Rekapitulasi bulanan ───────── */
@@ -102,6 +184,8 @@ export interface Indikator {
   los: number | null;
   toi: number | null;
   bto: number | null;
+  /** Net Death Rate (%): pasien meninggal ÷ pasien keluar × 100. Seluruh kematian dihitung (lama rawat > 48 jam tidak dipisah). */
+  ndr: number | null;
 }
 
 export interface RekapBulanan {
@@ -114,10 +198,11 @@ export interface RekapBulanan {
   masuk: number;
   dijemput: number;
   dropping: number;
+  pulangPaksa: number;
   transferInternal: number;
   transferEksternal: number;
   meninggal: number;
-  /** Pasien pulang (dijemput + dropping). */
+  /** Pasien pulang (dijemput + dropping + pulang paksa). */
   pulang: number;
   /** Seluruh pasien keluar: pulang + transfer + meninggal. */
   keluar: number;
@@ -170,6 +255,7 @@ export function rekapBulanan(
   const ketergantungan = { total: 0, parsial: 0, mandiri: 0 } as Record<Ketergantungan, number>;
   let dijemput = 0;
   let dropping = 0;
+  let pulangPaksa = 0;
   let transferInternal = 0;
   let transferEksternal = 0;
   let meninggal = 0;
@@ -179,10 +265,11 @@ export function rekapBulanan(
   for (const r of rows) {
     hariRawat += r.hariRawat;
     if (r.masuk) masuk++;
-    if (r.patient.masalahKeperawatan) masalah[r.patient.masalahKeperawatan]++;
+    for (const m of r.patient.masalahKeperawatan ?? []) masalah[m]++;
     if (r.patient.ketergantungan) ketergantungan[r.patient.ketergantungan]++;
     if (r.keluar === "dijemput") dijemput++;
     else if (r.keluar === "dropping") dropping++;
+    else if (r.keluar === "pulang_paksa") pulangPaksa++;
     else if (r.keluar === "meninggal") meninggal++;
     else if (r.keluar === "dipindahkan") {
       if (isTransferEksternal(r.patient.tujuanPindah)) transferEksternal++;
@@ -190,7 +277,7 @@ export function rekapBulanan(
     }
   }
 
-  const pulang = dijemput + dropping;
+  const pulang = dijemput + dropping + pulangPaksa;
   const keluar = pulang + transferInternal + transferEksternal + meninggal;
   const tersedia = kapasitas * hariTersedia;
 
@@ -204,6 +291,7 @@ export function rekapBulanan(
     masuk,
     dijemput,
     dropping,
+    pulangPaksa,
     transferInternal,
     transferEksternal,
     meninggal,
@@ -216,6 +304,7 @@ export function rekapBulanan(
       los: keluar > 0 ? round(hariRawat / keluar) : null,
       toi: keluar > 0 && tersedia > 0 ? round((tersedia - hariRawat) / keluar) : null,
       bto: kapasitas > 0 ? round(keluar / kapasitas, 3) : null,
+      ndr: keluar > 0 ? round((meninggal / keluar) * 100) : null,
     },
   };
 }

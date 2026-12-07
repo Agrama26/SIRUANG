@@ -17,15 +17,20 @@ export const patientSchema = z
     kabupaten: opsional,
     dokter: z.string().trim().min(1, "DPJP wajib diisi").max(80, "Maksimal 80 karakter"),
     jaminan: opsional,
+    kelompok: pilihan(["1", "2", "3", "4", "5", "6", "7", "8"]),
     tanggalMasuk: z.string().min(1, "Tanggal masuk RSJ wajib diisi"),
     pindahanDari: opsional,
     tanggalPindah: z.string().optional(),
-    masalahKeperawatan: pilihan(["pk_rpk", "halusinasi", "waham", "isos", "hdr", "dpd", "rbd"]),
+    masalahKeperawatan: z.array(z.enum(["pk_rpk", "halusinasi", "waham", "isos", "hdr", "dpd", "rbd"])).optional(),
     ketergantungan: pilihan(["total", "parsial", "mandiri"]),
     status: z.enum(["dirawat", "persiapan_keluar", "sudah_keluar"]),
+    rencanaKeluar: pilihan(["dijemput", "dropping"]),
     perawatPJId: z.string().optional(),
   })
   .superRefine((v, ctx) => {
+    if (v.status === "persiapan_keluar" && !v.rencanaKeluar) {
+      ctx.addIssue({ code: "custom", path: ["rencanaKeluar"], message: "Pilih rencana pulang (dijemput / dropping)" });
+    }
     if (v.pindahanDari && !v.tanggalPindah) {
       ctx.addIssue({ code: "custom", path: ["tanggalPindah"], message: "Isi tanggal pindah ke ruangan ini" });
     }

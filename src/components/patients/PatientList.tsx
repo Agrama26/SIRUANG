@@ -8,11 +8,13 @@ import type { Patient, PatientStatus } from "@/types";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { canManagePatient } from "@/lib/permissions";
-import { MASALAH_SINGKAT } from "@/lib/constants";
+import { KELOMPOK, MASALAH_SINGKAT, MASALAH_URUT } from "@/lib/constants";
+import type { MasalahKeperawatan } from "@/types";
 import { cn, formatTanggal } from "@/lib/utils";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Button, buttonClasses } from "@/components/ui/Button";
-import { StatusBadge } from "@/components/ui/Badge";
+import { KelompokBadge, RencanaBadge, StatusBadge } from "@/components/ui/Badge";
+import { MasalahTags } from "./MasalahTags";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ResponsiveList, type Column } from "@/components/ui/ResponsiveList";
 import { PatientForm } from "./PatientForm";
@@ -23,7 +25,7 @@ type Filter = "semua" | Exclude<PatientStatus, "sudah_keluar">;
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "semua", label: "Semua" },
   { value: "dirawat", label: "Dirawat" },
-  { value: "persiapan_keluar", label: "Persiapan Keluar" },
+  { value: "persiapan_keluar", label: "Persiapan Pulang" },
 ];
 
 export function PatientList() {
@@ -34,26 +36,33 @@ export function PatientList() {
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("semua");
   const [mine, setMine] = useState(false);
+  const [dpjp, setDpjp] = useState("");
+  const [kelompok, setKelompok] = useState("");
+  const [masalah, setMasalah] = useState<MasalahKeperawatan | "">("");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Patient | undefined>();
   const [discharging, setDischarging] = useState<Patient | null>(null);
 
   const active = useMemo(() => patients.filter((p) => p.status !== "sudah_keluar"), [patients]);
 
+  const daftarDpjp = useMemo(() => Array.from(new Set(active.map((p) => p.dokter))).sort(), [active]);
+
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return active
       .filter((p) => filter === "semua" || p.status === filter)
       .filter((p) => !mine || p.perawatPJId === user?.id)
+      .filter((p) => !dpjp || p.dokter === dpjp)
+      .filter((p) => !kelompok || String(p.kelompok ?? 0) === kelompok)
+      .filter((p) => !masalah || (p.masalahKeperawatan ?? []).includes(masalah))
       .filter(
         (p) =>
           !term ||
           p.nama.toLowerCase().includes(term) ||
-          p.noRekamMedis.toLowerCase().includes(term) ||
-          p.dokter.toLowerCase().includes(term)
+          p.noRekamMedis.toLowerCase().includes(term)
       )
-      .sort((a, b) => b.tanggalMasuk.localeCompare(a.tanggalMasuk));
-  }, [active, filter, mine, q, user?.id]);
+      .sort((a, b) => (a.kelompok ?? 99) - (b.kelompok ?? 99) || a.nama.localeCompare(b.nama, "id"));
+  }, [active, filter, mine, q, dpjp, kelompok, masalah, user?.id]);
 
   if (!user) return null;
 
@@ -124,9 +133,10 @@ export function PatientList() {
     {
       key: "masalah",
       header: "Masalah keperawatan",
-      cell: (p) => (p.masalahKeperawatan ? <span className="whitespace-nowrap">{MASALAH_SINGKAT[p.masalahKeperawatan]}</span> : <span className="text-ink-muted">—</span>),
+      cell: (p) => <MasalahTags masalah={p.masalahKeperawatan} />,
       className: "hidden lg:table-cell",
     },
+    { key: "kelompok", header: "Kelompok", cell: (p) => <KelompokBadge kelompok={p.kelompok} /> },
     { key: "dokter", header: "DPJP", cell: (p) => <span className="whitespace-nowrap">{p.dokter}</span> },
     {
       key: "asal",
@@ -135,16 +145,25 @@ export function PatientList() {
       className: "hidden xl:table-cell",
     },
     { key: "masuk", header: "Masuk RSJ", cell: (p) => <span className="whitespace-nowrap">{formatTanggal(p.tanggalMasuk)}</span>, className: "hidden md:table-cell" },
-    { key: "status", header: "Status", cell: (p) => <span className="whitespace-nowrap"><StatusBadge status={p.status} /></span> },
+    {
+      key: "status",
+      header: "Status",
+      cell: (p) => (
+        <span className="inline-flex flex-wrap items-center gap-1 whitespace-nowrap">
+          <StatusBadge status={p.status} />
+          <RencanaBadge rencana={p.rencanaKeluar} />
+        </span>
+      ),
+    },
     { key: "aksi", header: "Aksi", cell: (p) => <Actions p={p} />, className: "text-right" },
   ];
 
-  const hasFilter = q.trim() !== "" || filter !== "semua" || mine;
+  const hasFilter = q.trim() !== "" || filter !== "semua" || mine || dpjp !== "" || kelompok !== "" || masalah !== "";
 
   return (
     <>
       <PageHeader
-        title="Data Pasien"
+        title="Data Pasien & Kelompok"
         description={`${active.length} pasien sedang dirawat di ruangan.`}
         actions={
           <Button onClick={openAdd}>
@@ -160,7 +179,7 @@ export function PatientList() {
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Cari nama, no. RM, atau DPJP…"
+            placeholder="Cari nama atau no. RM…"
             aria-label="Cari pasien"
             className="input pl-9 pr-10 lg:!min-h-[40px]"
           />
@@ -209,6 +228,39 @@ export function PatientList() {
         </div>
       </div>
 
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center" role="group" aria-label="Filter tambahan">
+        <select value={dpjp} onChange={(e) => setDpjp(e.target.value)} aria-label="Filter DPJP" className="input lg:!w-44 lg:!min-h-[40px]">
+          <option value="">Semua DPJP</option>
+          {daftarDpjp.map((d) => (
+            <option key={d} value={d}>
+              DPJP {d}
+            </option>
+          ))}
+        </select>
+        <select value={kelompok} onChange={(e) => setKelompok(e.target.value)} aria-label="Filter kelompok" className="input lg:!w-44 lg:!min-h-[40px]">
+          <option value="">Semua kelompok</option>
+          {KELOMPOK.map((k) => (
+            <option key={k} value={String(k)}>
+              Kelompok {k}
+            </option>
+          ))}
+          <option value="0">Belum ada kelompok</option>
+        </select>
+        <select
+          value={masalah}
+          onChange={(e) => setMasalah(e.target.value as MasalahKeperawatan | "")}
+          aria-label="Filter masalah keperawatan"
+          className="input col-span-2 sm:col-span-1 lg:!w-56 lg:!min-h-[40px]"
+        >
+          <option value="">Semua masalah keperawatan</option>
+          {MASALAH_URUT.map((m) => (
+            <option key={m} value={m}>
+              {MASALAH_SINGKAT[m]}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {rows.length === 0 ? (
         <EmptyState
           icon={hasFilter ? SearchX : undefined}
@@ -226,6 +278,9 @@ export function PatientList() {
                   setQ("");
                   setFilter("semua");
                   setMine(false);
+                  setDpjp("");
+                  setKelompok("");
+                  setMasalah("");
                 }}
               >
                 Reset pencarian
@@ -256,14 +311,14 @@ export function PatientList() {
                   </p>
                   <p className="truncate text-xs text-ink-muted">
                     {p.noRekamMedis} · DPJP {p.dokter}
-                    {p.kabupaten ? ` · ${p.kabupaten}` : ""}
+                    {p.kelompok ? ` · Kel. ${p.kelompok}` : ""}
                   </p>
                   <div className="mt-1 flex items-center gap-2">
                     <span className="shrink-0">
                       <StatusBadge status={p.status} />
                     </span>
-                    <span className="truncate text-xs">
-                      {p.masalahKeperawatan ? MASALAH_SINGKAT[p.masalahKeperawatan] : "Masalah keperawatan belum diisi"}
+                    <span className="min-w-0 truncate text-xs">
+                      <MasalahTags masalah={p.masalahKeperawatan} empty="Masalah belum diisi" />
                     </span>
                   </div>
                 </div>

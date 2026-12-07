@@ -11,7 +11,9 @@ import { SHIFT_LABEL } from "@/lib/constants";
 import { formatTanggalPanjang, sleep } from "@/lib/utils";
 import { Drawer } from "@/components/ui/Drawer";
 import { Button } from "@/components/ui/Button";
-import { Field, Textarea } from "@/components/ui/FormField";
+import { Field, Input, Textarea } from "@/components/ui/FormField";
+
+type Previous = { label: string } & Pick<DailyReport, "kondisi" | "tandaVital" | "terapi" | "tindakLanjut">;
 
 interface Props {
   open: boolean;
@@ -21,11 +23,11 @@ interface Props {
   shift: Shift;
   /** Laporan yang sudah ada untuk pasien + tanggal + shift ini (mode edit). */
   report?: DailyReport;
-  /** Catatan shift sebelumnya, untuk disalin (catatan rawatan sering berlanjut antar shift). */
-  previous?: { label: string; catatan: string };
+  /** Isi shift sebelumnya, untuk disalin (kondisi pasien sering berlanjut antar shift). */
+  previous?: Previous;
 }
 
-/** Form laporan rawatan: satu catatan bebas per pasien, tanggal, dan shift. */
+/** Form laporan perkembangan pasien: kondisi, tanda vital, terapi, tindak lanjut, dan catatan tambahan per shift. */
 export function ReportForm(props: Props) {
   // Dipasang hanya saat terbuka: nilai awal selalu segar dan tidak ada sisa laporan pasien lain.
   if (!props.open || !props.patient) return null;
@@ -44,10 +46,28 @@ function ReportFormInner({ onClose, patient, tanggal, shift, report, previous }:
     formState: { errors, isSubmitting },
   } = useForm<ReportInput>({
     resolver: zodResolver(reportSchema),
-    defaultValues: { patientId: patient.id, tanggal, shift, catatan: report?.catatan ?? "" },
+    defaultValues: {
+      patientId: patient.id,
+      tanggal,
+      shift,
+      kondisi: report?.kondisi ?? "",
+      tandaVital: report?.tandaVital ?? "",
+      terapi: report?.terapi ?? "",
+      tindakLanjut: report?.tindakLanjut ?? "",
+      catatan: report?.catatan ?? "",
+    },
   });
 
-  const kosong = (watch("catatan") ?? "").trim() === "";
+  const semuaKosong = !["kondisi", "tandaVital", "terapi", "tindakLanjut"].some((k) => (watch(k as "kondisi") ?? "").trim() !== "");
+
+  const salin = () => {
+    if (!previous) return;
+    const opt = { shouldValidate: true, shouldDirty: true };
+    setValue("kondisi", previous.kondisi, opt);
+    setValue("tandaVital", previous.tandaVital, opt);
+    setValue("terapi", previous.terapi, opt);
+    setValue("tindakLanjut", previous.tindakLanjut, opt);
+  };
 
   const onSubmit = async (values: ReportInput) => {
     await sleep(300);
@@ -66,7 +86,7 @@ function ReportFormInner({ onClose, patient, tanggal, shift, report, previous }:
     <Drawer
       open
       onClose={onClose}
-      title={report ? "Ubah Laporan Rawatan" : "Isi Laporan Rawatan"}
+      title={report ? "Ubah Laporan Shift" : "Isi Laporan Shift"}
       description={`${patient.nama} · ${SHIFT_LABEL[shift]} · ${formatTanggalPanjang(tanggal)}`}
       footer={
         <>
@@ -84,24 +104,35 @@ function ReportFormInner({ onClose, patient, tanggal, shift, report, previous }:
         <input type="hidden" {...register("tanggal")} />
         <input type="hidden" {...register("shift")} />
 
+        {previous && semuaKosong && (
+          <button
+            type="button"
+            onClick={salin}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-medium text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
+          >
+            <Copy className="h-4 w-4" aria-hidden /> Salin dari {previous.label}
+          </button>
+        )}
+
         <Field
-          label="Catatan rawatan"
+          label="Kondisi umum & perilaku"
           required
-          error={errors.catatan?.message}
-          hint="Tulis kondisi, tindakan, terapi, atau pesan untuk shift berikutnya."
-          extra={
-            previous && kosong ? (
-              <button
-                type="button"
-                onClick={() => setValue("catatan", previous.catatan, { shouldValidate: true, shouldDirty: true })}
-                className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-line px-3 text-xs font-medium text-ink-muted hover:border-brand hover:bg-brand-soft hover:text-brand-dark"
-              >
-                <Copy className="h-3.5 w-3.5" aria-hidden /> Salin dari {previous.label}
-              </button>
-            ) : undefined
-          }
+          error={errors.kondisi?.message}
+          hint="Mis. tenang, gelisah, halusinasi, risiko lari, gangguan tidur, nafsu makan."
         >
-          <Textarea rows={8} placeholder="Contoh: Inj. Haloperidol 1 amp K/P IM jika TD > 100/60 mmHg" {...register("catatan")} />
+          <Textarea rows={4} placeholder="Contoh: Tenang, kooperatif, tidur cukup. Tidak ada halusinasi." {...register("kondisi")} />
+        </Field>
+        <Field label="Tanda vital" error={errors.tandaVital?.message} hint="TD, nadi, suhu, napas.">
+          <Input autoComplete="off" placeholder="TD 120/80 mmHg, N 84 x/mnt, S 36,5 °C" {...register("tandaVital")} />
+        </Field>
+        <Field label="Terapi / tindakan" error={errors.terapi?.message} hint="Pemberian obat, injeksi, observasi, fiksasi.">
+          <Textarea rows={3} placeholder="Contoh: Inj. Haloperidol 1 amp IM K/P bila gelisah dan TD > 100/60 mmHg." {...register("terapi")} />
+        </Field>
+        <Field label="Status administrasi & tindak lanjut" error={errors.tindakLanjut?.message} hint="SEP, lapor Case Manager, koordinasi PKRS, rencana konsul DPJP, calon pindah ruang.">
+          <Textarea rows={3} placeholder="Contoh: SEP (-), lapor Case Manager (+). Rencana konsul DPJP hari Senin." {...register("tindakLanjut")} />
+        </Field>
+        <Field label="Catatan tambahan" error={errors.catatan?.message} hint="Opsional.">
+          <Textarea rows={2} {...register("catatan")} />
         </Field>
       </form>
     </Drawer>

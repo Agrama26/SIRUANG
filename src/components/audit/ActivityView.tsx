@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ShieldCheck, SearchX } from "lucide-react";
 import { useData } from "@/context/DataContext";
 import { isoToDateStr } from "@/lib/utils";
+import { kategoriAudit } from "@/lib/audit";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AuditFilters, EMPTY_AUDIT_FILTER, type AuditFilterState } from "./AuditFilters";
@@ -22,7 +23,7 @@ export function ActivityView() {
       auditLogs
         .filter((l) => !filter.userId || l.userId === filter.userId)
         .filter((l) => !filter.patientId || l.patientId === filter.patientId)
-        .filter((l) => !filter.aksi || l.aksi === filter.aksi)
+        .filter((l) => !filter.kategori || kategoriAudit(l) === filter.kategori)
         .filter((l) => {
           const d = isoToDateStr(l.waktu);
           return (!filter.from || d >= filter.from) && (!filter.to || d <= filter.to);
@@ -37,7 +38,7 @@ export function ActivityView() {
   return (
     <>
       <PageHeader
-        title="Aktivitas Pengguna"
+        title="Audit Trail"
         description="Catatan otomatis siapa yang menambah atau mengubah data, apa yang berubah, dan kapan. Catatan ini tidak dapat diubah atau dihapus."
       />
 

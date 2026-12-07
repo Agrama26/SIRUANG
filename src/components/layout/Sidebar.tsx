@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HeartPulse, LogOut, Menu, PanelLeftClose } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { NAV_ITEMS } from "@/lib/rbac";
+import { NAV_ITEMS, navLabel } from "@/lib/rbac";
 import { ROLE_LABEL } from "@/lib/constants";
 import { cn, initials } from "@/lib/utils";
 import { NavIcon } from "./nav-icons";
@@ -33,14 +33,15 @@ export function NavLinks({ onNavigate, collapsed = false }: { onNavigate?: () =>
     <nav aria-label="Navigasi utama" className="space-y-1">
       {items.map((item) => {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const label = navLabel(item, user.role);
         return (
           <Link
             key={item.href}
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
-            aria-label={collapsed ? item.label : undefined}
-            title={collapsed ? item.label : undefined}
+            aria-label={collapsed ? label : undefined}
+            title={collapsed ? label : undefined}
             className={cn(
               "flex min-h-[44px] items-center rounded-lg text-sm transition-colors",
               collapsed ? "mx-auto w-11 justify-center px-0" : "gap-3 px-3",
@@ -50,7 +51,7 @@ export function NavLinks({ onNavigate, collapsed = false }: { onNavigate?: () =>
             )}
           >
             <NavIcon name={item.icon} className="h-5 w-5 shrink-0" />
-            {!collapsed && item.label}
+            {!collapsed && label}
           </Link>
         );
       })}

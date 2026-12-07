@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { HeartPulse } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { NAV_ITEMS } from "@/lib/rbac";
+import { NAV_ITEMS, navLabel } from "@/lib/rbac";
 import { initials } from "@/lib/utils";
 
 /** Header ringkas khusus mobile/tablet (di bawah lg). */
@@ -21,17 +20,15 @@ export function Topbar() {
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
           <HeartPulse className="h-4 w-4" aria-hidden />
         </span>
-        <p className="truncate text-sm font-semibold">{current?.label ?? "SIRUANG"}</p>
+        <p className="truncate text-sm font-semibold">{current ? navLabel(current, user?.role) : "SIRUANG"}</p>
       </div>
       {user && (
-        <Link
-          href="/pengaturan"
+        <span
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-xs font-semibold text-brand-dark"
           aria-label={user.nama}
-          title={user.nama}
         >
           {initials(user.nama)}
-        </Link>
+        </span>
       )}
     </header>
   );

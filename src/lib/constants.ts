@@ -68,8 +68,33 @@ export const JENIS_KELUAR_LABEL: Record<JenisKeluar, string> = {
   dropping: "Dropping",
   dijemput: "Dijemput",
   dipindahkan: "Dipindahkan",
+  pulang_paksa: "Pulang Paksa",
   meninggal: "Meninggal",
 };
 
-/** DAS 1, 2, 3 = tanggal masuk RSJ + 42, 103, 179 hari (hari ke-43, 104, 180). */
+/** Label lengkap untuk pilihan di form keluar. */
+export const JENIS_KELUAR_PANJANG: Record<JenisKeluar, string> = {
+  dijemput: "Pulang dijemput keluarga",
+  dropping: "Pulang dropping",
+  dipindahkan: "Dipindahkan ke ruang lain",
+  pulang_paksa: "Pulang paksa",
+  meninggal: "Meninggal",
+};
+
+export const RENCANA_KELUAR_LABEL = { dijemput: "Dijemput", dropping: "Dropping" } as const;
+
+/** Kelompok perawatan 1–8 (penanggung jawab asuhan). */
+export const KELOMPOK = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export const kelompokLabel = (k?: number) => (k ? `Kelompok ${k}` : "Belum ada kelompok");
+
+export const JAMINAN_OPSI = ["BPJS", "Umum", "Lainnya"] as const;
+
+/** Saran ruang asal / tujuan (boleh diketik bebas). */
+export const RUANG_SARAN = ["SERUNE", "MELUR", "ASOKA", "BUGENVIL", "KUTA MALAKA"];
+
+/** Batas hari untuk peringatan DAS di dashboard. */
+export const DAS_PERINGATAN_HARI = 7;
+
+/** DAS 1, 2, 3 jatuh pada hari ke-43, 104, 180 (hari masuk = hari ke-1), yaitu tanggal masuk RSJ + 42, 103, 179 hari. */
+export const DAS_HARI_KE = [43, 104, 180] as const;
 export const DAS_OFFSET = [42, 103, 179] as const;

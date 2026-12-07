@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { AuditAction, PatientStatus, Role, Shift } from "@/types";
-import { AKSI_LABEL, ROLE_LABEL, SHIFT_LABEL, STATUS_LABEL } from "@/lib/constants";
+import type { AuditAction, JenisKeluar, PatientStatus, Role, Shift } from "@/types";
+import { AKSI_LABEL, JENIS_KELUAR_LABEL, ROLE_LABEL, SHIFT_LABEL, STATUS_LABEL } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
 type Tone = "green" | "amber" | "slate" | "blue" | "violet" | "red";
@@ -70,4 +70,42 @@ export function RoleBadge({ role }: { role: Role }) {
       {ROLE_LABEL[role]}
     </Badge>
   );
+}
+
+const KELUAR_TONE: Record<JenisKeluar, Tone> = {
+  dijemput: "green",
+  dropping: "amber",
+  dipindahkan: "blue",
+  pulang_paksa: "red",
+  meninggal: "slate",
+};
+/** Kategori keluar: Dijemput, Dropping, Dipindahkan (ke ruang X), Pulang Paksa, Meninggal. */
+export function KeluarBadge({ jenis, tujuan }: { jenis?: JenisKeluar; tujuan?: string }) {
+  if (!jenis) return <span className="text-ink-muted">—</span>;
+  return (
+    <Badge tone={KELUAR_TONE[jenis]}>
+      {JENIS_KELUAR_LABEL[jenis]}
+      {jenis === "dipindahkan" && tujuan ? ` ke ${tujuan}` : ""}
+    </Badge>
+  );
+}
+
+export function KelompokBadge({ kelompok }: { kelompok?: number }) {
+  if (!kelompok) return <span className="text-ink-muted">—</span>;
+  return (
+    <Badge tone="slate" dot={false}>
+      Kel. {kelompok}
+    </Badge>
+  );
+}
+
+/** Peringatan DAS: selisih hari negatif = sudah lewat. */
+export function DasBadge({ das, selisih }: { das: number; selisih: number }) {
+  const label = selisih < 0 ? `lewat ${-selisih} hari` : selisih === 0 ? "hari ini" : `H-${selisih}`;
+  return <Badge tone={selisih <= 0 ? "red" : "amber"}>{`DAS ${das} · ${label}`}</Badge>;
+}
+
+export function RencanaBadge({ rencana }: { rencana?: "dijemput" | "dropping" }) {
+  if (!rencana) return null;
+  return <Badge tone="amber" dot={false}>{`Rencana: ${rencana === "dijemput" ? "dijemput" : "dropping"}`}</Badge>;
 }
