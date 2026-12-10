@@ -1,7 +1,7 @@
 "use client";
 
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { HeartPulse } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { NAV_ITEMS, navLabel } from "@/lib/rbac";
 import { initials } from "@/lib/utils";
@@ -17,10 +17,8 @@ export function Topbar() {
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur lg:hidden">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
-          <HeartPulse className="h-4 w-4" aria-hidden />
-        </span>
-        <p className="truncate text-sm font-semibold">{current ? navLabel(current, user?.role) : "SIRUANG"}</p>
+        <Image src="/logo.png" alt="Logo LASIEN" width={32} height={32} className="h-8 w-8 shrink-0 object-contain" priority />
+        <p className="truncate text-sm font-semibold">{current ? navLabel(current, user?.role) : "LASIEN"}</p>
       </div>
       {user && (
         <span

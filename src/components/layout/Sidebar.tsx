@@ -1,8 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { HeartPulse, LogOut, Menu, PanelLeftClose } from "lucide-react";
+import { LogOut, Menu, PanelLeftClose } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { NAV_ITEMS, navLabel } from "@/lib/rbac";
 import { ROLE_LABEL } from "@/lib/constants";
@@ -12,12 +13,10 @@ import { NavIcon } from "./nav-icons";
 export function BrandLogo() {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand text-white shadow-sm">
-        <HeartPulse className="h-5 w-5" aria-hidden />
-      </span>
+      <Image src="/logo.png" alt="Logo LASIEN" width={36} height={36} className="h-9 w-9 shrink-0 object-contain" priority />
       <div className="min-w-0 leading-tight">
-        <p className="truncate text-base font-semibold tracking-tight">SIRUANG</p>
-        <p className="truncate text-xs text-ink-muted">Manajemen Pasien</p>
+        <p className="truncate text-base font-semibold tracking-tight">LASIEN</p>
+        <p className="truncate text-xs text-ink-muted">Laporan Pasien</p>
       </div>
     </div>
   );

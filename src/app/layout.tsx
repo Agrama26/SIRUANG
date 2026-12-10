@@ -4,8 +4,11 @@ import { ToastProvider } from "@/context/ToastContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "SIRUANG — Manajemen Pasien Ruangan",
+  title: "LASIEN — Laporan Pasien",
   description: "Pengelolaan pasien, laporan per shift, dan audit trail untuk perawat dan kepala ruangan.",
+  icons: {
+    icon: "/logo.png",
+  },
 };
 
 export const viewport: Viewport = {

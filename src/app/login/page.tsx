@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, ClipboardList, Eye, EyeOff, HeartPulse, ShieldCheck, Users } from "lucide-react";
+import { AlertTriangle, ClipboardList, Eye, EyeOff, ShieldCheck, Users } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { loginSchema, type LoginInput } from "@/lib/validations/user";
@@ -64,10 +65,8 @@ export default function LoginPage() {
     <div className="grid min-h-screen lg:grid-cols-2">
       <aside className="relative hidden flex-col justify-between overflow-hidden bg-brand-soft p-12 lg:flex">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand text-white shadow-sm">
-            <HeartPulse className="h-6 w-6" aria-hidden />
-          </span>
-          <span className="text-xl font-semibold tracking-tight">SIRUANG</span>
+          <Image src="/logo.png" alt="Logo LASIEN" width={44} height={44} className="h-11 w-11 shrink-0 object-contain" priority />
+          <span className="text-xl font-semibold tracking-tight">LASIEN</span>
         </div>
         <div>
           <h2 className="max-w-md text-3xl font-semibold leading-tight tracking-tight">
@@ -90,10 +89,8 @@ export default function LoginPage() {
       <main className="flex items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand text-white">
-              <HeartPulse className="h-5 w-5" aria-hidden />
-            </span>
-            <span className="text-lg font-semibold tracking-tight">SIRUANG</span>
+            <Image src="/logo.png" alt="Logo LASIEN" width={40} height={40} className="h-10 w-10 shrink-0 object-contain" priority />
+            <span className="text-lg font-semibold tracking-tight">LASIEN</span>
           </div>
 
           <h1 className="text-2xl font-semibold tracking-tight">Masuk ke akun Anda</h1>
